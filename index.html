@@ -103,7 +103,7 @@ details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
  <div class="note" id="modebox"><b>Listening mode</b>
   <label><input type="radio" name="eng" value="ai"><span><b>Accurate</b> (recommended): a speech model runs right on your phone, so it catches verse references much better. Audio never leaves your phone.</span></label>
   <label><input type="radio" name="eng" value="sr"><span><b>Quick</b>: Safari’s built-in speech. Nothing to download, but it often mishears references.</span></label>
-  <div id="aiopt"><div id="aist"></div><button id="dl">Download speech model (77 MB)</button></div>
+  <div id="aiopt"><div id="aist"></div><button id="dl">Download speech models</button></div>
  </div>
  <div class="note" id="support"></div>
  <div class="note"><b>Tips:</b> keep this tab open with the screen on (the app keeps it awake). Put the phone where it can hear the speaker. Allow the microphone when Safari asks. Watching the service online? Play it on another device or a speaker: an iPhone won’t let a web page hear sound the same phone is playing. Pick the translation your church reads from at the top.</div>
@@ -134,8 +134,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------- Bible books: name, chapters, USFM code, extra aliases, person-name flag ----------
-const BOOKS=[["Genesis",50,"GEN","gen|geneses|genisis"],["Exodus",40,"EXO",""],["Leviticus",27,"LEV",""],["Numbers",36,"NUM","",1],["Deuteronomy",34,"DEU",""],["Joshua",24,"JOS","",1],["Judges",21,"JDG","",1],["Ruth",4,"RUT","",1],["1 Samuel",31,"1SA",""],["2 Samuel",24,"2SA",""],["1 Kings",22,"1KI",""],["2 Kings",25,"2KI",""],["1 Chronicles",29,"1CH",""],["2 Chronicles",36,"2CH",""],["Ezra",10,"EZR","",1],["Nehemiah",13,"NEH",""],["Esther",10,"EST","",1],["Job",42,"JOB","",1],["Psalms",150,"PSA","psalm|psalter"],["Proverbs",31,"PRO","proverb"],["Ecclesiastes",12,"ECC",""],["Song of Solomon",8,"SNG","song of songs|songs of solomon"],["Isaiah",66,"ISA",""],["Jeremiah",52,"JER",""],["Lamentations",5,"LAM",""],["Ezekiel",48,"EZK",""],["Daniel",12,"DAN","",1],["Hosea",14,"HOS","",1],["Joel",3,"JOL","",1],["Amos",9,"AMO","",1],["Obadiah",1,"OBA",""],["Jonah",4,"JON","",1],["Micah",7,"MIC","",1],["Nahum",3,"NAM",""],["Habakkuk",3,"HAB","habakuk"],["Zephaniah",3,"ZEP",""],["Haggai",2,"HAG",""],["Zechariah",14,"ZEC",""],["Malachi",4,"MAL",""],["Matthew",28,"MAT","",1],["Mark",16,"MRK","",1],["Luke",24,"LUK","",1],["John",21,"JHN","",1],["Acts",28,"ACT","",1],["Romans",16,"ROM",""],["1 Corinthians",16,"1CO",""],["2 Corinthians",13,"2CO",""],["Galatians",6,"GAL",""],["Ephesians",6,"EPH",""],["Philippians",4,"PHP",""],["Colossians",4,"COL",""],["1 Thessalonians",5,"1TH",""],["2 Thessalonians",3,"2TH",""],["1 Timothy",6,"1TI",""],["2 Timothy",4,"2TI",""],["Titus",3,"TIT","",1],["Philemon",1,"PHM","",1],["Hebrews",13,"HEB",""],["James",5,"JAS","",1],["1 Peter",5,"1PE",""],["2 Peter",3,"2PE",""],["1 John",5,"1JN",""],["2 John",1,"2JN",""],["3 John",1,"3JN",""],["Jude",1,"JUD","",1],["Revelation",22,"REV","revelations"]]
+const BOOKS=[["Genesis",50,"GEN","gen|geneses|genisis"],["Exodus",40,"EXO",""],["Leviticus",27,"LEV",""],["Numbers",36,"NUM","number",1],["Deuteronomy",34,"DEU",""],["Joshua",24,"JOS","",1],["Judges",21,"JDG","",1],["Ruth",4,"RUT","",1],["1 Samuel",31,"1SA","samuel"],["2 Samuel",24,"2SA",""],["1 Kings",22,"1KI","1 king|kings"],["2 Kings",25,"2KI","2 king"],["1 Chronicles",29,"1CH","chronicles"],["2 Chronicles",36,"2CH",""],["Ezra",10,"EZR","",1],["Nehemiah",13,"NEH",""],["Esther",10,"EST","",1],["Job",42,"JOB","",1],["Psalms",150,"PSA","psalm|psalter"],["Proverbs",31,"PRO","proverb"],["Ecclesiastes",12,"ECC",""],["Song of Solomon",8,"SNG","song of songs|songs of solomon"],["Isaiah",66,"ISA",""],["Jeremiah",52,"JER",""],["Lamentations",5,"LAM",""],["Ezekiel",48,"EZK",""],["Daniel",12,"DAN","",1],["Hosea",14,"HOS","",1],["Joel",3,"JOL","",1],["Amos",9,"AMO","",1],["Obadiah",1,"OBA",""],["Jonah",4,"JON","",1],["Micah",7,"MIC","",1],["Nahum",3,"NAM",""],["Habakkuk",3,"HAB","habakuk"],["Zephaniah",3,"ZEP",""],["Haggai",2,"HAG",""],["Zechariah",14,"ZEC",""],["Malachi",4,"MAL",""],["Matthew",28,"MAT","",1],["Mark",16,"MRK","",1],["Luke",24,"LUK","",1],["John",21,"JHN","",1],["Acts",28,"ACT","",1],["Romans",16,"ROM",""],["1 Corinthians",16,"1CO","corinthians"],["2 Corinthians",13,"2CO",""],["Galatians",6,"GAL",""],["Ephesians",6,"EPH",""],["Philippians",4,"PHP",""],["Colossians",4,"COL",""],["1 Thessalonians",5,"1TH","thessalonians"],["2 Thessalonians",3,"2TH",""],["1 Timothy",6,"1TI","timothy"],["2 Timothy",4,"2TI",""],["Titus",3,"TIT","",1],["Philemon",1,"PHM","",1],["Hebrews",13,"HEB",""],["James",5,"JAS","",1],["1 Peter",5,"1PE",""],["2 Peter",3,"2PE",""],["1 John",5,"1JN",""],["2 John",1,"2JN",""],["3 John",1,"3JN",""],["Jude",1,"JUD","",1],["Revelation",22,"REV","revelations"]]
  .map(([name,ch,code,al,person])=>({name,ch,code,person:!!person,al:[name.toLowerCase(),...(al?al.split('|'):[])]}));
+// verses in each chapter, book by book (from the public-domain KJV); used to throw out impossible references
+'31,25,24,26,32,22,24,22,29,32,32,20,18,24,21,16,27,33,38,18,34,24,20,67,34,35,46,22,35,43,55,32,20,31,29,43,36,30,23,23,57,38,34,34,28,34,31,22,33,26;22,25,22,31,23,30,25,32,35,29,10,51,22,31,27,36,16,27,25,26,36,31,33,18,40,37,21,43,46,38,18,35,23,35,35,38,29,31,43,38;17,16,17,35,19,30,38,36,24,20,47,8,59,57,33,34,16,30,37,27,24,33,44,23,55,46,34;54,34,51,49,31,27,89,26,23,36,35,16,33,45,41,50,13,32,22,29,35,41,30,25,18,65,23,31,40,16,54,42,56,29,34,13;46,37,29,49,33,25,26,20,29,22,32,32,18,29,23,22,20,22,21,20,23,30,25,22,19,19,26,68,29,20,30,52,29,12;18,24,17,24,15,27,26,35,27,43,23,24,33,15,63,10,18,28,51,9,45,34,16,33;36,23,31,24,31,40,25,35,57,18,40,15,25,20,20,31,13,31,30,48,25;22,23,18,22;28,36,21,22,12,21,17,22,27,27,15,25,23,52,35,23,58,30,24,42,15,23,29,22,44,25,12,25,11,31,13;27,32,39,12,25,23,29,18,13,19,27,31,39,33,37,23,29,33,43,26,22,51,39,25;53,46,28,34,18,38,51,66,28,29,43,33,34,31,34,34,24,46,21,43,29,53;18,25,27,44,27,33,20,29,37,36,21,21,25,29,38,20,41,37,37,21,26,20,37,20,30;54,55,24,43,26,81,40,40,44,14,47,40,14,17,29,43,27,17,19,8,30,19,32,31,31,32,34,21,30;17,18,17,22,14,42,22,18,31,19,23,16,22,15,19,14,19,34,11,37,20,12,21,27,28,23,9,27,36,27,21,33,25,33,27,23;11,70,13,24,17,22,28,36,15,44;11,20,32,23,19,19,73,18,38,39,36,47,31;22,23,15,17,14,14,10,17,32,3;22,13,26,21,27,30,21,22,35,22,20,25,28,22,35,22,16,21,29,29,34,30,17,25,6,14,23,28,25,31,40,22,33,37,16,33,24,41,30,24,34,17;6,12,8,8,12,10,17,9,20,18,7,8,6,7,5,11,15,50,14,9,13,31,6,10,22,12,14,9,11,12,24,11,22,22,28,12,40,22,13,17,13,11,5,26,17,11,9,14,20,23,19,9,6,7,23,13,11,11,17,12,8,12,11,10,13,20,7,35,36,5,24,20,28,23,10,12,20,72,13,19,16,8,18,12,13,17,7,18,52,17,16,15,5,23,11,13,12,9,9,5,8,28,22,35,45,48,43,13,31,7,10,10,9,8,18,19,2,29,176,7,8,9,4,8,5,6,5,6,8,8,3,18,3,3,21,26,9,8,24,13,10,7,12,15,21,10,20,14,9,6;33,22,35,27,23,35,27,36,18,32,31,28,25,35,33,33,28,24,29,30,31,29,35,34,28,28,27,28,27,33,31;18,26,22,16,20,12,29,17,18,20,10,14;17,17,11,16,16,13,13,14;31,22,26,6,30,13,25,22,21,34,16,6,22,32,9,14,14,7,25,6,17,25,18,23,12,21,13,29,24,33,9,20,24,17,10,22,38,22,8,31,29,25,28,28,25,13,15,22,26,11,23,15,12,17,13,12,21,14,21,22,11,12,19,12,25,24;19,37,25,31,31,30,34,22,26,25,23,17,27,22,21,21,27,23,15,18,14,30,40,10,38,24,22,17,32,24,40,44,26,22,19,32,21,28,18,16,18,22,13,30,5,28,7,47,39,46,64,34;22,22,66,22,22;28,10,27,17,17,14,27,18,11,22,25,28,23,23,8,63,24,32,14,49,32,31,49,27,17,21,36,26,21,26,18,32,33,31,15,38,28,23,29,49,26,20,27,31,25,24,23,35;21,49,30,37,31,28,28,27,27,21,45,13;11,23,5,19,15,11,16,14,17,15,12,14,16,9;20,32,21;15,16,15,13,27,14,17,14,15;21;17,10,10,11;16,13,12,13,15,16,20;15,13,19;17,20,19;18,15,20;15,23;21,13,10,14,11,15,14,23,17,12,17,14,9,21;14,17,18,6;25,23,17,25,48,34,29,34,38,42,30,50,58,36,39,28,27,35,30,34,46,46,39,51,46,75,66,20;45,28,35,41,43,56,37,38,50,52,33,44,37,72,47,20;80,52,38,44,39,49,50,56,62,42,54,59,35,35,32,31,37,43,48,47,38,71,56,53;51,25,36,54,47,71,53,59,41,42,57,50,38,31,27,33,26,40,42,31,25;26,47,26,37,42,15,60,40,43,48,30,25,52,28,41,40,34,28,41,38,40,30,35,27,27,32,44,31;32,29,31,25,21,23,25,39,33,21,36,21,14,23,33,27;31,16,23,21,13,20,40,13,27,33,34,31,13,40,58,24;24,17,18,18,21,18,16,24,15,18,33,21,14;24,21,29,31,26,18;23,22,21,32,33,24;30,30,21,23;29,23,25,18;10,20,13,18,28;12,17,18;20,15,16,16,25,21;18,26,17,22;16,15,15;25;14,18,19,16,14,20,28,13,28,39,40,29,25;27,26,18,17,20;25,25,22,19,14;21,22,18;10,29,24,21,21;13;14;25;20,29,22,11,14,17,17,13,21,11,19,17,18,20,8,21,18,24,21,15,27,21'.split(';').forEach((s,i)=>BOOKS[i].vc=s.split(',').map(Number));
 const ALIAS={};BOOKS.forEach(b=>b.al.forEach(a=>ALIAS[a]=b));
 // numbered books ("1 John") are marked "x1 john" in the text, so their number is never mistaken for a verse
 const AL=Object.keys(ALIAS).sort((a,b)=>b.length-a.length).map(a=>(/^\d/.test(a)?'x':'')+a.replace(/ /g,'\\s+')).join('|');
@@ -159,7 +161,7 @@ function runToNums(run){
 }
 function prep(raw){
  let t=' '+raw.toLowerCase().replace(/[’']/g,'').replace(/[–—]/g,'-').replace(/[^a-z0-9:\-\s]/g,' ')+' ';
- const nb='(?=(?:samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john)\\b)';
+ const nb='(?=(?:samuel|kings?|chronicles|corinthians|thessalonians|timothy|peter|john)\\b)';
  t=t.replace(new RegExp('\\b(?:first|1st|one)\\s+'+nb,'g'),'1 ')
     .replace(new RegExp('\\b(?:second|2nd|two|ii)\\s+'+nb,'g'),'2 ')
     .replace(/\b(?:third|3rd|three|iii)\s+(?=john\b)/g,'3 ')
@@ -167,24 +169,33 @@ function prep(raw){
     .replace(RUN,runToNums)
     .replace(/\b(?:versus|verses is|verse is)\s+(?=~?\d)/g,'verses ') // how "verses 4" is often misheard
     .replace(/\s+/g,' ')
-    .replace(/ ~?([123]) (?=(?:samuel|kings|chronicles|corinthians|thessalonians|timothy|peter|john) ~?\d)/g,' x$1 ');
+    .replace(/ ~?([123]) (?=(?:samuel|kings?|chronicles|corinthians|thessalonians|timothy|peter|john) ~?\d)/g,' x$1 ');
  return t;
 }
-const N='(~?)(\\d{1,4})',V=`~?(\\d{1,3})(?!\\d)`,RNG=`(?:\\s*(?:-|\\s(?:through|thru|to|and)\\s)\\s*${V})?`;
+const N='(~?)(\\d{1,4})',V=`~?(\\d{1,3})(?!\\d)`,RNG=`(?:(?:\\s*(?:-|\\s(?:through|thru|to|and)\\s)\\s*|\\s+)${V})?`; // "27, 28" (a list said quickly) counts too
 const BOOK_RE=new RegExp(`\\b(${AL})\\s+(chapter\\s+)?${N}(?:\\s*:\\s*${V}|\\s+(?:and\\s+)?(?:verses?|v)\\s+${V}|\\s+${V})?${RNG}`,'g');
 const BARE_RE=new RegExp(`\\b(?:chapter\\s+${V}\\s+(?:and\\s+)?)?verses?\\s+${V}${RNG}`,'g');
+const CH_RE=new RegExp(`\\bchapter\\s+${V}`,'g');
+const REV_RE=new RegExp(`\\b(?:chapter\\s+)?~?(\\d{1,3})\\s+(?:and\\s+)?verses?\\s+${V}${RNG}\\s+of\\s+(?:the\\s+)?(?:book\\s+of\\s+)?(${AL})\\b`,'g'); // "105 verse 1 of Psalms"
+const REV2_RE=new RegExp(`\\bverses?\\s+${V}${RNG}\\s+of\\s+(?:the\\s+)?(?:book\\s+of\\s+)?(${AL})\\s+(?:chapter\\s+)?~?(\\d{1,3})(?!\\d)`,'g'); // "verse 1 of Psalm 105"
+// book names that are also everyday words don't count when said on their own
+const NAME_RE=new RegExp(`\\b(${AL.split('|').filter(a=>!/^(?:job|mark|acts|numbers|number|judges|kings|song of songs|james|ruth|jude|titus|amos|joel|psalter)$/.test(a.replace(/\\s\+/g,' '))).join('|')})\\b(?!\\s+(?:chapter\\s+)?~?\\d)`,'g');
 
 function mkRef(b,ch,vs,ve){
  if(!ch&&ch!==0)return null;
+ const okV=(c,v)=>v>=1&&v<=b.vc[c-1]+1; // +1: translations number a few verses differently
+ // "4 5" run together as "45" when 45 isn't a verse there: try verses 4-5
+ const pair=(c,s)=>{for(let j=1;j<s.length;j++){if(s[j]==='0')continue;const v=+s.slice(0,j),e=+s.slice(j);if(okV(c,v)&&okV(c,e)&&e>v)return[v,e]}return null};
  if(b.ch===1&&vs==null&&ch>1){vs=ch;ch=1}
- if(vs==null&&ch>b.ch){ // "316" -> 3:16
+ if(vs==null&&ch>b.ch){ // "316" -> 3:16, "6845" -> 68:4-5
   const s=String(ch);let ok=false;
-  for(let k=1;k<s.length&&!ok;k++){const c=+s.slice(0,k),v=+s.slice(k);if(s[k]!=='0'&&c>=1&&c<=b.ch&&v>=1&&v<=176){ch=c;vs=v;ok=true}}
+  for(let k=1;k<s.length&&!ok;k++){const c=+s.slice(0,k),v=+s.slice(k);if(s[k]!=='0'&&c>=1&&c<=b.ch&&okV(c,v)){ch=c;vs=v;ok=true}}
+  for(let k=1;k<s.length-1&&!ok;k++){const c=+s.slice(0,k);if(s[k]==='0'||c<1||c>b.ch)continue;const p=pair(c,s.slice(k));if(p){ch=c;[vs,ve]=p;ok=true}}
   if(!ok)return null;
  }
  if(ch<1||ch>b.ch)return null;
- if(vs!=null&&(vs<1||vs>176))return null;
- if(ve!=null&&(vs==null||ve<=vs||ve-vs>60))ve=null;
+ if(vs!=null&&!okV(ch,vs)){const p=pair(ch,String(vs));if(!p)return null;[vs,ve]=p} // "Psalm 68 45" -> 68:4-5
+ if(ve!=null&&(vs==null||ve<=vs||!okV(ch,ve)))ve=null;
  const tail=vs!=null?':'+vs+(ve!=null?'-'+ve:''):'';
  return{b,ch,vs,ve,key:b.name+' '+ch+tail,label:b.name+' '+ch+(vs!=null?':'+vs+(ve!=null?'–'+ve:''):''),api:b.name+' '+ch+tail};
 }
@@ -200,22 +211,58 @@ function detect(raw,ctx,opts={}){
   let r=mkRef(b,+m[4],vs!=null?+vs:null,m[8]!=null?+m[8]:null);
   // "Joshua 1-9" is how the speech model writes "Joshua one nine": that's 1:9
   if(r&&r.vs==null&&m[8]!=null&&/^[^-]*\d\s*-/.test(m[0].slice(m[1].length))){const a=mkRef(b,+m[4],+m[8]);if(a&&a.vs!=null)r=a}
+  // a bare second number ("10, 17, 18") is a verse list only when it's close by
+  if(r&&r.ve!=null&&r.ve-r.vs>3&&!/(?:-|through|thru|to|and)\s*~?\d+\s*$/.test(m[0]))r=mkRef(b,r.ch,r.vs,null);
   if(!r)continue;
   // chapter-only on a name-like book ("John, one of...", "mark ten") needs "chapter" or digits from the recognizer
   if(r.vs==null&&b.person&&b.ch>1&&!m[2]&&(m[3]||opts.strict))continue;
+  if(r.vs==null&&m[1]==='number')continue; // "number 3354" is Numbers 33:54, but "number 3" is just a number
+  // "John 2, or the 2 18": the chapter said again with the verse right after
+  let end=m.index+m[0].length;
+  if(r.vs==null){const k=t.slice(end,end+28).match(new RegExp('^\\D{0,14}?\\b~?'+r.ch+'(?:\\s+|:)?~?(\\d{1,3})\\b'));if(k){const a=mkRef(b,r.ch,+k[1]);if(a&&a.vs!=null){r=a;end+=k[0].length}}}
+  // "Samuel 17" with no first/second: 1 Samuel, with 2 Samuel as the second guess
+  if(/^(?:samuel|kings|chronicles|corinthians|thessalonians|timothy|peter)$/.test(m[1])&&!r.alt){const b2=BOOKS.find(x=>x.name==='2 '+b.name.slice(2));const a=b2&&mkRef(b2,r.ch,r.vs,r.ve);if(a)r.alt=a}
   // "Genesis 27" may really be "Genesis 2:7" run together: keep that as a second guess
   if(r.vs==null&&!m[2]&&!m[3]&&m[4].length>1){const s=m[4];for(let k=1;k<s.length&&!r.alt;k++){if(s[k]==='0')continue;const a=mkRef(b,+s.slice(0,k),+s.slice(k));if(a&&a.vs!=null)r.alt=a}}
   if(r.vs==null&&m[8]!=null&&!r.alt){const a=mkRef(b,+m[4],+m[8]);if(a&&a.vs!=null)r.alt=a} // "Genesis 2-7"
   r.at=t.slice(0,m.index).split(' ').length;
-  r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
+  r.idx=m.index;found.push(r);
+  // "John 1, 1 to 3, then 14 and 16": more verses of the same chapter right after
+  if(r.vs!=null){let last=r.ve||r.vs,mm;
+   while((mm=t.slice(end).match(/^\s*(?:then|and|also|plus)\s+(?:verses?\s+)?~?(\d{1,3})(?!\d)(?:\s*(?:-|\sto\s|\sthrough\s)\s*~?(\d{1,3})(?!\d))?/))){
+    const a=mkRef(b,r.ch,+mm[1],mm[2]?+mm[2]:null);if(!a||a.vs==null||a.vs<=last)break;
+    a.at=t.slice(0,end).split(' ').length;a.idx=end;found.push(a);end+=mm[0].length;last=a.ve||a.vs}}
+  spans.push([m.index,end]);BOOK_RE.lastIndex=Math.max(BOOK_RE.lastIndex,end);
  }
+ // "105, verse 1 of Psalms": the book said last
+ for(const RE of [REV_RE,REV2_RE]){RE.lastIndex=0;
+  while((m=RE.exec(t))){
+   if(spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))continue;
+   const rev=RE===REV_RE,b=ALIAS[(rev?m[4]:m[3]).replace(/\s+/g,' ').replace(/^x/,'')];
+   const r=rev?mkRef(b,+m[1],+m[2],m[3]!=null?+m[3]:null):mkRef(b,+m[4],+m[1],m[2]!=null?+m[2]:null);if(!r||r.vs==null)continue;
+   r.at=t.slice(0,m.index).split(' ').length;r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
+  }}
+ // a book named on its own ("Daniel, knowing this, chapter 6 verse 10"): the book for a chapter said without one
+ const names=[];NAME_RE.lastIndex=0;
+ while((m=NAME_RE.exec(t))){if(!spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))names.push({b:ALIAS[m[1].replace(/\s+/g,' ').replace(/^x/,'')],idx:m.index})}
+ if(opts.names)opts.names.push(...names);
+ const bookFor=i=>{const n=names.filter(x=>x.idx<i).pop(),f=found.filter(x=>!x.bare&&x.idx<i).pop();
+  if(n&&(!f||n.idx>f.idx))return{b:n.b};if(f)return{b:f.b,ch:f.ch};if(opts.name)return{b:opts.name.b};return ctx||opts.ctx};
  BARE_RE.lastIndex=0;
  while((m=BARE_RE.exec(t))){
   if(spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))continue;
-  const prev=found.filter(f=>!f.bare&&f.idx<m.index).pop(),c=prev?{b:prev.b,ch:prev.ch}:(ctx||opts.ctx);if(!c)continue;
+  const prev=found.filter(f=>!f.bare&&f.idx<m.index).pop(),c=m[1]?bookFor(m.index):prev?{b:prev.b,ch:prev.ch}:(ctx||opts.ctx);if(!c)continue;
   const r=mkRef(c.b,m[1]?+m[1]:c.ch,+m[2],m[3]!=null?+m[3]:null);
   if(!r||r.vs==null)continue;
-  r.at=t.slice(0,m.index).split(' ').length;r.bare=1;found.push(r);
+  r.at=t.slice(0,m.index).split(' ').length;r.bare=1;r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
+ }
+ // "chapter 1" on its own: a chapter of the book being talked about
+ CH_RE.lastIndex=0;
+ while((m=CH_RE.exec(t))){
+  if(spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))continue;
+  const c=bookFor(m.index);if(!c)continue;
+  const r=mkRef(c.b,+m[1],null,null);if(!r||c.b.ch===1)continue;
+  r.at=t.slice(0,m.index).split(' ').length;r.bare=1;r.idx=m.index;found.push(r);
  }
  found.sort((a,b)=>a.at-b.at);
  return found;
@@ -268,7 +315,7 @@ let asr,P=null;
 // the book names are given to the model as "earlier text", so it expects them and spells them right
 const BK='Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, Samuel, Kings, Chronicles, Ezra, Nehemiah, Esther, Job, Psalm, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Colossians, Thessalonians, Timothy, Titus, Philemon, Hebrews, James, Peter, Jude, Revelation.';
 self.onmessage=async({data:m})=>{
- if(m.type==='load'){try{asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-base.en',{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:p=>self.postMessage({type:'prog',p})});
+ if(m.type==='load'){try{asr=await pipeline('automatic-speech-recognition',m.model||'onnx-community/whisper-base.en',{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:p=>self.postMessage({type:'prog',p})});
   try{const g=asr.model.generation_config,prev=asr.tokenizer.encode('<|startofprev|>',{add_special_tokens:false});if(prev.length===1&&g.decoder_start_token_id!=null&&g.no_timestamps_token_id!=null)P=[prev[0],...asr.tokenizer.encode(' '+BK,{add_special_tokens:false}),g.decoder_start_token_id,g.no_timestamps_token_id]}catch(e){P=null}
   self.postMessage({type:'ready'})}catch(e){self.postMessage({type:'fail',msg:String(e&&e.message||e)})}}
  else if(m.type==='run'){const t0=performance.now();let text='';
@@ -284,19 +331,79 @@ function aiLoad(){
  AI.w.onerror=e=>aiFail(e.message||'load');
  AI.w.onmessage=({data:m})=>{
   if(m.type==='prog'){const p=m.p;if(p.file&&p.total)AI.files[p.file]=[p.loaded||0,p.total];aiShow()}
-  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');aiShow();aiNext()}
+  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');aiShow();aiNext();if(LS.get('sv.a2ok')||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
   else if(m.type==='fail')aiFail(m.msg);
   else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);aiText(m.text);aiNext()}
  };
  AI.w.postMessage({type:'load'});aiShow();
 }
-function aiPct(){let a=0,b=0;for(const k in AI.files){a+=AI.files[k][0];b+=AI.files[k][1]}return b?Math.min(99,Math.round(a/b*100)):0}
+// ---------- double-check: a bigger, slower model re-listens to every ~20 s in the background ----------
+// The fast model above shows verses within seconds; this one catches the ones it misheard or missed.
+const A2={w:null,state:'',busy:false,buf:[],len:0,t0:0,w0:0,files:{},meta:null,onIdle:null};
+function a2Load(){
+ if(A2.w||A2.state==='fail')return;
+ // if loading it ever crashed the page (too little memory), don't try again
+ const tries=+(LS.get('sv.a2try')||0);if(tries>=2&&!LS.get('sv.a2ok')){A2.state='fail';aiShow();return}
+ if(!LS.get('sv.a2ok'))LS.set('sv.a2try',String(tries+1));
+ A2.state='loading';A2.files={};
+ try{A2.w=new Worker(URL.createObjectURL(new Blob([WCODE],{type:'text/javascript'})),{type:'module'})}catch(e){A2.state='fail';aiShow();return}
+ const off=()=>{A2.state='fail';A2.busy=false;try{A2.w.terminate()}catch(e){}aiShow();a2Idle()};
+ A2.w.onerror=off;
+ A2.w.onmessage=({data:m})=>{
+  if(m.type==='prog'){const p=m.p;if(p.file&&p.total)A2.files[p.file]=[p.loaded||0,p.total];aiShow()}
+  else if(m.type==='ready'){A2.state='ready';LS.set('sv.a2ok','1');LS.del('sv.a2try');aiShow();a2Next()}
+  else if(m.type==='fail')off();
+  else if(m.type==='text'){A2.busy=false;try{a2Text(m.text,A2.meta)}catch(e){}a2Next();a2Idle()}
+ };
+ A2.w.postMessage({type:'load',model:'onnx-community/whisper-small.en'});aiShow();
+}
+function a2Idle(){if(!A2.busy&&A2.onIdle){const f=A2.onIdle;A2.onIdle=null;f()}}
+function a2Add(a){
+ if(!S||A2.state==='fail')return;
+ if(!A2.buf.length){A2.t0=now()-a.length/16;A2.w0=S.committed?S.committed.split(/\s+/).length:0}
+ A2.buf.push(a);A2.len+=a.length;
+ // keep at most 28 s waiting: if the phone falls behind, the oldest audio is left to the fast model alone
+ while(A2.len>448000&&A2.buf.length>1){const x=A2.buf.shift();A2.len-=x.length;A2.t0+=x.length/16}
+ a2Next();
+}
+function a2Next(flush){
+ if(A2.state!=='ready'||A2.busy||!A2.buf.length||(A2.len<320000&&!flush&&!A2.flushing))return;
+ const a=new Float32Array(A2.len);let o=0;for(const x of A2.buf){a.set(x,o);o+=x.length}
+ A2.meta={t0:A2.t0,t1:now(),w0:A2.w0,sec:A2.len/16000};A2.buf=[];A2.len=0;A2.busy=true;
+ A2.w.postMessage({type:'run',audio:a},[a.buffer]);
+}
+function ctxAt(t){let c=null;for(const x of S.ctxLog||[]){if(x.t>t)break;c=x}return c}
+function a2Text(t,meta){
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();
+ if(!t||!S||S.end||!meta||loopy(t))return;
+ // far too few words for that much speech: the model skipped most of it, so don't trust what's left
+ if(meta.sec&&t.split(' ').length<meta.sec*1.2)return;
+ const c0=ctxAt(meta.t0),refs=detect(t,c0&&c0.ctx);
+ const same=(a,b)=>a.b===b.b&&a.ch===b.ch,ov=(a,b)=>a.vs==null||b.vs==null||(a.vs<=(b.ve||b.vs)&&(a.ve||a.vs)>=b.vs);
+ for(const r of refs){
+  if(S.cards.some(c=>same(c,r)&&(r.vs==null||(c.vs!=null&&ov(c,r)))))continue; // already showing
+  if(r.vs==null&&S.cards.some(c=>same(c,r)||(c.b===r.b&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000)))continue; // a bare chapter that disagrees with what's shown: too unsure to add
+  // a card from this same stretch of speech, same book, that the re-listen didn't hear at all: the fast model misheard it
+  // (or a different book with the very same chapter:verse: "1 Corinthians 6:16" heard for "1 Timothy 6:16")
+  const bad=r.vs!=null&&S.cards.find(c=>(c.b===r.b||(c.ch===r.ch&&c.vs===r.vs))&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000&&c.mentions===1&&!c.fixed&&!refs.some(q=>same(q,c)&&ov(q,c)));
+  if(bad){
+   Object.assign(bad,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:null,verses:null,vw:null,match:[],pct:0,status:'',n:-1,reload:true,dirty:true,fixed:1});
+   S.seen.add(r.key);load(bad);toast('Corrected to '+r.label+'.');continue;
+  }
+  addCard(r,meta.w0);S.seen.add(r.key);
+  if(!S.ctxT||S.ctxT<meta.t0)setCtx(r,meta.t0);
+ }
+ render();
+}
+function setCtx(r,t){if(!S.ctx||S.ctx.b!==r.b||S.ctx.ch!==r.ch){S.ctxPrev=S.ctx;S.ctx={b:r.b,ch:r.ch};(S.ctxLog=S.ctxLog||[]).push({t:t==null?now():t,ctx:S.ctx});S.ctxT=t==null?now():t}}
+function aiPct(F){F=F||AI.files;let a=0,b=0;for(const k in F){a+=F[k][0];b+=F[k][1]}return b?Math.min(99,Math.round(a/b*100)):0}
 function aiShow(){
  const st=$('#aist'),dl=$('#dl');
- if(AI.state==='ready'){st.textContent='Speech model ready. Accurate listening works.';dl.hidden=true}
+ const two=A2.state==='ready'?' Double-checking is on.':A2.state==='loading'?' Getting the double-check model ready… '+aiPct(A2.files)+'%':A2.state==='fail'?' (Double-checking is off on this phone.)':'';
+ if(AI.state==='ready'){st.textContent='Speech model ready.'+two;dl.hidden=true}
  else if(AI.state==='loading'){st.textContent='Getting the speech model ready… '+aiPct()+'%';dl.hidden=true}
  else if(AI.state==='fail'){st.textContent='The speech model couldn’t load on this device. Using Safari’s speech instead.';dl.hidden=true}
- else{st.textContent=LS.get('sv.aiok')?'':'First time only: download the speech model at home on Wi‑Fi (about 77 MB).';dl.hidden=eng!=='ai'}
+ else{st.textContent=LS.get('sv.a2ok')?'':LS.get('sv.aiok')?'One more download: the double-check model (about 240 MB). Do it at home on Wi‑Fi.':'First time only: download the speech models at home on Wi‑Fi (about 320 MB).';dl.hidden=eng!=='ai'||!!LS.get('sv.a2ok')}
  $('#aiopt').hidden=eng!=='ai';
  if(S&&!S.end&&eng==='ai'&&AI.state==='loading'&&!S.committed)$('#heard span').textContent='Getting the speech model ready… '+aiPct()+'%. Keep going: what’s said now is saved and caught up.';
 }
@@ -374,7 +481,7 @@ function aiFrame(f){
 function aiCut(k){
  const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<4)return;
  const a=new Float32Array(seg.length*1600);seg.forEach((x,i)=>a.set(x.f,i*1600));
- AI.q.push(a);aiNext();
+ a2Add(a.slice());AI.q.push(a);aiNext();
 }
 function aiNext(){
  if(AI.busy||AI.state!=='ready'||!AI.q.length){if(!AI.busy&&(!AI.q.length||AI.state!=='ready')&&AI.onIdle){const f=AI.onIdle;AI.onIdle=null;f()}return}
@@ -382,12 +489,17 @@ function aiNext(){
  while(AI.q.length&&a.length+AI.q[0].length<=320000){const b=AI.q.shift(),c=new Float32Array(a.length+b.length);c.set(a);c.set(b,a.length);a=c}
  AI.busy=true;AI.w.postMessage({type:'run',audio:a},[a.buffer]);
 }
+// the speech model sometimes gets stuck repeating ("verse 9, verse 9, verse 9…"): that piece can't be trusted at all
+function loopy(t){const w=t.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+ // (a preacher may repeat a phrase 4 or 5 times for emphasis; 6+ in a row is the model looping)
+ for(let n=1;n<=3;n++)for(let i=0;i+n*6<=w.length;i++){let k=1;while(i+n*(k+1)<=w.length&&w.slice(i,i+n).join(' ')===w.slice(i+n*k,i+n*(k+1)).join(' '))k++;if(k>=6)return true}
+ return false}
 function aiText(t){
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();if(loopy(t))return;
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
 }
-window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI;window.__aiText=aiText;window.__aiFrame=aiFrame; // for testing
+window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI;window.__aiText=aiText;window.__aiFrame=aiFrame;window.__S=()=>S;window.__a2Text=a2Text;window.__A2=A2; // for testing
 function setEng(v,save){
  eng=v;if(save)LS.set('sv.eng',v);
  document.querySelectorAll('input[name=eng]').forEach(r=>r.checked=r.value===eng);
@@ -399,7 +511,7 @@ function setEng(v,save){
  aiShow();
 }
 document.querySelectorAll('input[name=eng]').forEach(r=>r.onchange=()=>setEng(r.value,true));
-$('#dl').onclick=()=>aiLoad();
+$('#dl').onclick=()=>{A2.want=true;aiLoad();if(AI.state==='ready')a2Load()};
 setEng(eng);
 function listen(on){ // start/resume or pause with the chosen engine
  if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}}}else{AI.on=false;aiCut(AI.frames.length)}}
@@ -416,18 +528,25 @@ function process(full){
  const base=S.committed?S.committed.split(/\s+/).length:0;
  // include the last few words of the previous piece, so "Romans 8 | 28" split by a pause is still caught
  const tw=S.tail?prep(S.tail).trim().split(' ').length:0;
- const refs=detect((S.tail?S.tail+' ':'')+S.sess,S.ctx,{trim:full?0:3});
+ // a book named on its own in the last 2 minutes (after the last reference) is the book for "chapter 6 verse 10"
+ const nm=S.name&&now()-S.name.t<120000&&(!S.ctxT||S.name.t>S.ctxT)?S.name:null,names=[];
+ const refs=detect((S.tail?S.tail+' ':'')+S.sess,S.ctx,{trim:full?0:3,name:nm,names});
+ if(full&&names.length)S.name={b:names[names.length-1].b,t:now()};
  for(const r of refs){
   r.at-=tw;if(r.at<2){if(r.bare||S.prevSeen&&S.prevSeen.has(r.key))continue;r.at=2} // starts in the carried-over words
   if(S.seen.has(r.key))continue;S.seen.add(r.key);
-  addCard(r,base+r.at);S.ctx={b:r.b,ch:r.ch};
+  // "verse 14" may belong to the passage before a passing mention: keep that as a second guess,
+  // and the card switches to it if those words get read
+  const P=S.ctxPrev;if(r.bare&&r.vs!=null&&!r.alt&&P&&!(P.b===r.b&&P.ch===r.ch)){const a=mkRef(P.b,P.ch,r.vs,r.ve);if(a)r.alt=a}
+  addCard(r,base+r.at);setCtx(r);
  }
  follow();
 }
 
 // ---------- cards ----------
 function addCard(r,sw,quiet){
- let c=S.cards.find(x=>x.key===r.key);
+ // the same passage again, or a verse inside one already shown ("Isaiah 55:6" after "Isaiah 55:6-7"): that card
+ let c=S.cards.find(x=>x.key===r.key)||(r.vs!=null&&S.cards.find(x=>x.b===r.b&&x.ch===r.ch&&x.vs!=null&&x.vs<=r.vs&&(x.ve||x.vs)>=(r.ve||r.vs)));
  if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
  else{
   // a bare chapter just refined into chapter:verse ("Romans 8" ... "28")
@@ -442,8 +561,23 @@ function addCard(r,sw,quiet){
 const refOf=r=>({key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api});
 async function getV(api){
  const k=api+'|'+trans;
- if(!cache[k]){const r=await fetch('https://bible-api.com/'+encodeURIComponent(api)+'?translation='+trans);if(!r.ok)throw 0;const j=await r.json();if(!j.verses||!j.verses.length)throw 0;cache[k]=j.verses.map(v=>({c:v.chapter,v:v.verse,t:v.text.replace(/\s+/g,' ').trim()}))}
- return cache[k];
+ if(cache[k])return cache[k];
+ try{
+  const r=await Promise.race([fetch('https://bible-api.com/'+encodeURIComponent(api)+'?translation='+trans),new Promise((_,no)=>setTimeout(no,4000))]);
+  if(!r.ok)throw 0;const j=await r.json();if(!j.verses||!j.verses.length)throw 0;
+  return cache[k]=j.verses.map(v=>({c:v.chapter,v:v.verse,t:v.text.replace(/\s+/g,' ').trim()}));
+ }catch(e){const v=await kjvVerses(api);if(!v)throw 0;return v} // the verse service is slow or down: use the KJV copy
+}
+// backup: the whole public-domain KJV from a fast CDN, fetched once only if needed
+let KJV=null;
+async function kjvVerses(api){
+ if(!KJV)KJV=fetch('https://cdn.jsdelivr.net/gh/thiagobodruk/bible@master/json/en_kjv.json').then(r=>r.ok?r.json():null).catch(()=>null);
+ const all=await KJV;if(!all){KJV=null;return null}
+ const m=api.match(/^(.*) (\d+)(?::(\d+)(?:-(\d+))?)?$/),bi=BOOKS.findIndex(b=>b.name===m[1]);
+ const ch=all[bi]&&all[bi].chapters[+m[2]-1];if(!ch)return null;
+ const a=m[3]?+m[3]:1,z=m[4]?+m[4]:m[3]?+m[3]:ch.length,out=[];
+ for(let v=a;v<=Math.min(z,ch.length);v++)out.push({c:+m[2],v,t:ch[v-1].replace(/[{}]/g,'').replace(/\s+/g,' ').trim()});
+ out.kjv=1;return out.length?out:null;
 }
 async function load(c){
  try{c.verses=await getV(c.api);c.err=0}catch(e){c.verses=null;c.err=1}
@@ -484,7 +618,8 @@ function follow(){
   if(c.alt&&c.alt.verses){ // the second guess is clearly what's being read: switch to it
    const a=c.alt;if(!a.vw)a.vw=toVW(a.verses);
    const an=align(a.vw,win).filter(Boolean).length;
-   if(an>=6&&an/a.vw.length>=.5&&an>n*1.5){swapAlt(c,true);continue}
+   // (a church's own translation words some of it differently, so a third of the words is enough when it's a clear win)
+   const ar=an/a.vw.length;if(an>=6&&(ar>=.5&&an>n*1.5||ar>=.33&&an>=n*3)){swapAlt(c,true);continue}
   }
   const spoken=W.length-c.sw;
   let st;
@@ -493,6 +628,21 @@ function follow(){
   const per=c.verses.map(()=>[0,0]);c.vw.forEach((x,i)=>{per[x.vi][1]++;if(m[i])per[x.vi][0]++});
   const rv=c.verses.filter((v,i)=>per[i][0]/per[i][1]>=.5).map(v=>v.v);
   if(rv.length===c.verses.length&&rv.length)st='ok';
+  // a chapter named, then a verse from it quoted ("Matthew 20… did not come to be served"): show that verse too
+  // (each verse is checked on its own: lining up the whole chapter in order drifts past a verse quoted out of order)
+  if(c.vs==null&&c.verses.length>1&&!S.end&&W.length-c.sw<300){
+   if(!c.vv||c.vv.src!==c.vw){c.vv=c.verses.map((v,vi)=>c.vw.filter(x=>x.vi===vi));c.vv.src=c.vw}
+   const w2=W.slice(Math.max(0,c.sw-2),c.sw+150); // the quote comes right after the chapter is named
+   const pv=c.vv.map(vw=>[align(vw,w2).filter(Boolean).length,vw.length]);
+   const good=c.verses.filter((v,i)=>pv[i][0]>=6&&pv[i][0]/pv[i][1]>=.5||pv[i][0]>=8&&pv[i][0]/pv[i][1]>=.35).map(v=>v.v);
+   if(good.length&&good[good.length-1]-good[0]<=8){
+    const r=mkRef(c.b,c.ch,good[0],good.length>1?good[good.length-1]:null);
+    if(r&&r.key!==c.child&&!S.cards.some(x=>x.key===r.key)){
+     const old=c.child&&S.cards.find(x=>x.key===c.child);
+     if(old){Object.assign(old,refOf(r),{verses:null,vw:null,match:[],pct:0,status:'',n:-1,reload:true,dirty:true});load(old)}
+     else addCard(r,c.sw,true);
+     c.child=r.key;S.seen.add(r.key);changed=true;
+    }}}
   if(n!==c.n||st!==c.status||c.dirty){c.match=m;c.n=n;c.pct=pct;c.status=st;c.rv=rv;changed=true;c.dirty=true}
  }
  if(changed)render();
@@ -505,7 +655,7 @@ function cardHTML(c,isNow){
  else{let k=0,last=-1,out='';for(const x of c.vw){if(x.vi!==last){last=x.vi;const v=c.verses[x.vi];out+=(out?' ':'')+'<sup>'+(v.c!==c.ch?v.c+':':'')+v.v+'</sup>'}out+=(c.match[k]?'<span class="m">'+esc(x.w)+'</span>':esc(x.w))+' ';k++}body='<div class="txt">'+out+'</div>'}
  const pct=Math.round(c.pct*100);
  const yv='https://www.bible.com/bible/111/'+c.b.code+'.'+c.ch+(c.vs!=null?'.'+c.vs+(c.ve!=null?'-'+c.ve:''):'')+'.NIV';
- return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(c.label)}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}</span></div>${body}
+ return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(c.label)}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}${c.verses&&c.verses.kjv&&trans!=='kjv'?' · KJV':''}</span></div>${body}
  ${c.verses?`<div class="bar${c.status==='ok'?' ok':''}"><i style="width:${pct}%"></i></div><p class="st${c.status==='ok'?' ok':''}">${STATUS[c.status]||''}${c.status!=='ok'&&c.rv&&c.rv.length&&c.verses.length>1?' Read so far: verse'+(c.rv.length>1?'s ':' ')+c.rv.join(', ')+'.':''}</p>`:''}
  <div class="acts">${c.alt?`<button class="main" data-alt="${c.id}">Did you mean ${esc(c.alt.label)}?</button>`:''}<button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
 }
@@ -543,7 +693,7 @@ function setLive(){
  $('#pause').textContent=S&&S.paused?'Resume':'Pause';
 }
 $('#go').onclick=()=>{
- S=fresh();$('#home').style.display='none';$('#sum').style.display='none';$('#live').style.display='block';$('#dock').hidden=false;
+ S=fresh();A2.buf=[];A2.len=0;A2.flushing=false;A2.onIdle=null;$('#home').style.display='none';$('#sum').style.display='none';$('#live').style.display='block';$('#dock').hidden=false;
  $('#cards').innerHTML='';$('#cards').dataset.ids='';render();
  if(eng==='ai'&&AI.state==='fail')eng=SR?'sr':'ai';
  listen(true);keepAwake();setLive();aiShow();
@@ -567,7 +717,9 @@ $('#tr').onchange=e=>{trans=e.target.value;try{localStorage.setItem('sv.tr',tran
 $('#end').onclick=()=>{
  if(!S||S.end||S.ending)return;S.paused=true;try{rec&&rec.stop()}catch(e){}
  const fin=()=>{if(!S||S.end)return;commit();S.end=Date.now();clearInterval(timer);try{wake&&wake.release()}catch(e){}wake=null;const rec0=save();setLive();showSummary(rec0)};
- if(AI.stream){aiStop();if(AI.state==='ready'&&(AI.busy||AI.q.length)){S.ending=true;toast('Finishing the last few words…');AI.onIdle=fin;setTimeout(fin,15000);return}}
+ if(AI.stream){aiStop();A2.flushing=true;a2Next();
+  const wa=AI.state==='ready'&&(AI.busy||AI.q.length),wb=A2.state==='ready'&&A2.busy;
+  if(wa||wb){S.ending=true;toast('Finishing the last few words…');let n=(wa?1:0)+(wb?1:0);const one=()=>{if(--n<=0)fin()};if(wa)AI.onIdle=one;if(wb)A2.onIdle=one;setTimeout(fin,25000);return}}
  fin();
 };
 
