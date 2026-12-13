@@ -130,7 +130,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------- Bible books: name, chapters, USFM code, extra aliases, person-name flag ----------
-const BOOKS=[["Genesis",50,"GEN","gen"],["Exodus",40,"EXO",""],["Leviticus",27,"LEV",""],["Numbers",36,"NUM","",1],["Deuteronomy",34,"DEU",""],["Joshua",24,"JOS","",1],["Judges",21,"JDG","",1],["Ruth",4,"RUT","",1],["1 Samuel",31,"1SA",""],["2 Samuel",24,"2SA",""],["1 Kings",22,"1KI",""],["2 Kings",25,"2KI",""],["1 Chronicles",29,"1CH",""],["2 Chronicles",36,"2CH",""],["Ezra",10,"EZR","",1],["Nehemiah",13,"NEH",""],["Esther",10,"EST","",1],["Job",42,"JOB","",1],["Psalms",150,"PSA","psalm|psalter"],["Proverbs",31,"PRO","proverb"],["Ecclesiastes",12,"ECC",""],["Song of Solomon",8,"SNG","song of songs|songs of solomon"],["Isaiah",66,"ISA",""],["Jeremiah",52,"JER",""],["Lamentations",5,"LAM",""],["Ezekiel",48,"EZK",""],["Daniel",12,"DAN","",1],["Hosea",14,"HOS","",1],["Joel",3,"JOL","",1],["Amos",9,"AMO","",1],["Obadiah",1,"OBA",""],["Jonah",4,"JON","",1],["Micah",7,"MIC","",1],["Nahum",3,"NAM",""],["Habakkuk",3,"HAB","habakuk"],["Zephaniah",3,"ZEP",""],["Haggai",2,"HAG",""],["Zechariah",14,"ZEC",""],["Malachi",4,"MAL",""],["Matthew",28,"MAT","",1],["Mark",16,"MRK","",1],["Luke",24,"LUK","",1],["John",21,"JHN","",1],["Acts",28,"ACT","",1],["Romans",16,"ROM",""],["1 Corinthians",16,"1CO",""],["2 Corinthians",13,"2CO",""],["Galatians",6,"GAL",""],["Ephesians",6,"EPH",""],["Philippians",4,"PHP",""],["Colossians",4,"COL",""],["1 Thessalonians",5,"1TH",""],["2 Thessalonians",3,"2TH",""],["1 Timothy",6,"1TI",""],["2 Timothy",4,"2TI",""],["Titus",3,"TIT","",1],["Philemon",1,"PHM","",1],["Hebrews",13,"HEB",""],["James",5,"JAS","",1],["1 Peter",5,"1PE",""],["2 Peter",3,"2PE",""],["1 John",5,"1JN",""],["2 John",1,"2JN",""],["3 John",1,"3JN",""],["Jude",1,"JUD","",1],["Revelation",22,"REV","revelations"]]
+const BOOKS=[["Genesis",50,"GEN","gen|geneses|genisis"],["Exodus",40,"EXO",""],["Leviticus",27,"LEV",""],["Numbers",36,"NUM","",1],["Deuteronomy",34,"DEU",""],["Joshua",24,"JOS","",1],["Judges",21,"JDG","",1],["Ruth",4,"RUT","",1],["1 Samuel",31,"1SA",""],["2 Samuel",24,"2SA",""],["1 Kings",22,"1KI",""],["2 Kings",25,"2KI",""],["1 Chronicles",29,"1CH",""],["2 Chronicles",36,"2CH",""],["Ezra",10,"EZR","",1],["Nehemiah",13,"NEH",""],["Esther",10,"EST","",1],["Job",42,"JOB","",1],["Psalms",150,"PSA","psalm|psalter"],["Proverbs",31,"PRO","proverb"],["Ecclesiastes",12,"ECC",""],["Song of Solomon",8,"SNG","song of songs|songs of solomon"],["Isaiah",66,"ISA",""],["Jeremiah",52,"JER",""],["Lamentations",5,"LAM",""],["Ezekiel",48,"EZK",""],["Daniel",12,"DAN","",1],["Hosea",14,"HOS","",1],["Joel",3,"JOL","",1],["Amos",9,"AMO","",1],["Obadiah",1,"OBA",""],["Jonah",4,"JON","",1],["Micah",7,"MIC","",1],["Nahum",3,"NAM",""],["Habakkuk",3,"HAB","habakuk"],["Zephaniah",3,"ZEP",""],["Haggai",2,"HAG",""],["Zechariah",14,"ZEC",""],["Malachi",4,"MAL",""],["Matthew",28,"MAT","",1],["Mark",16,"MRK","",1],["Luke",24,"LUK","",1],["John",21,"JHN","",1],["Acts",28,"ACT","",1],["Romans",16,"ROM",""],["1 Corinthians",16,"1CO",""],["2 Corinthians",13,"2CO",""],["Galatians",6,"GAL",""],["Ephesians",6,"EPH",""],["Philippians",4,"PHP",""],["Colossians",4,"COL",""],["1 Thessalonians",5,"1TH",""],["2 Thessalonians",3,"2TH",""],["1 Timothy",6,"1TI",""],["2 Timothy",4,"2TI",""],["Titus",3,"TIT","",1],["Philemon",1,"PHM","",1],["Hebrews",13,"HEB",""],["James",5,"JAS","",1],["1 Peter",5,"1PE",""],["2 Peter",3,"2PE",""],["1 John",5,"1JN",""],["2 John",1,"2JN",""],["3 John",1,"3JN",""],["Jude",1,"JUD","",1],["Revelation",22,"REV","revelations"]]
  .map(([name,ch,code,al,person])=>({name,ch,code,person:!!person,al:[name.toLowerCase(),...(al?al.split('|'):[])]}));
 const ALIAS={};BOOKS.forEach(b=>b.al.forEach(a=>ALIAS[a]=b));
 const AL=Object.keys(ALIAS).sort((a,b)=>b.length-a.length).map(a=>a.replace(/ /g,'\\s+')).join('|');
@@ -194,6 +194,9 @@ function detect(raw,ctx,opts={}){
   if(!r)continue;
   // chapter-only on a name-like book ("John, one of...", "mark ten") needs "chapter" or digits from the recognizer
   if(r.vs==null&&b.person&&b.ch>1&&!m[2]&&(m[3]||opts.strict))continue;
+  // "Genesis 27" may really be "Genesis 2:7" run together: keep that as a second guess
+  if(r.vs==null&&!m[2]&&!m[3]&&m[4].length>1){const s=m[4];for(let k=1;k<s.length&&!r.alt;k++){if(s[k]==='0')continue;const a=mkRef(b,+s.slice(0,k),+s.slice(k));if(a&&a.vs!=null)r.alt=a}}
+  if(r.vs==null&&m[8]!=null&&!r.alt){const a=mkRef(b,+m[4],+m[8]);if(a&&a.vs!=null)r.alt=a} // "Genesis 2-7"
   r.at=t.slice(0,m.index).split(' ').length;
   r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
  }
@@ -368,35 +371,61 @@ function addCard(r,sw,quiet){
  if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
  else{
   // a bare chapter just refined into chapter:verse ("Romans 8" ... "28")
-  const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&x.b===r.b&&x.ch===r.ch&&now()-x.t<10000&&x.mentions===1);
+  const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&((x.b===r.b&&x.ch===r.ch)||(x.alt&&x.alt.key===r.key))&&now()-x.t<10000&&x.mentions===1);
   if(i>=0)S.cards.splice(i,1);
-  c={id:++S.seq,key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,t:now(),last:now(),mentions:1,sw,verses:null,err:0,match:[],pct:0,status:''};
+  c={id:++S.seq,key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:r.alt?refOf(r.alt):null,t:now(),last:now(),mentions:1,sw,verses:null,err:0,match:[],pct:0,status:''};
   S.cards.push(c);load(c);
  }
  S.focus=c.id;render(true);
  if(!quiet&&navigator.vibrate)navigator.vibrate(30);
 }
+const refOf=r=>({key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api});
+async function getV(api){
+ const k=api+'|'+trans;
+ if(!cache[k]){const r=await fetch('https://bible-api.com/'+encodeURIComponent(api)+'?translation='+trans);if(!r.ok)throw 0;const j=await r.json();if(!j.verses||!j.verses.length)throw 0;cache[k]=j.verses.map(v=>({c:v.chapter,v:v.verse,t:v.text.replace(/\s+/g,' ').trim()}))}
+ return cache[k];
+}
 async function load(c){
- const k=c.api+'|'+trans;
- try{
-  if(!cache[k]){const r=await fetch('https://bible-api.com/'+encodeURIComponent(c.api)+'?translation='+trans);if(!r.ok)throw 0;const j=await r.json();if(!j.verses||!j.verses.length)throw 0;cache[k]=j.verses.map(v=>({c:v.chapter,v:v.verse,t:v.text.replace(/\s+/g,' ').trim()}))}
-  c.verses=cache[k];c.err=0;
- }catch(e){c.verses=null;c.err=1}
+ try{c.verses=await getV(c.api);c.err=0}catch(e){c.verses=null;c.err=1}
+ if(c.alt){const a=c.alt;try{a.verses=await getV(a.api);a.vw=null}catch(e){a.verses=null}}
  c.vw=null;c.n=-1;c.dirty=true;follow();render();
+}
+// swap a card to its second guess ("Genesis 27" -> "Genesis 2:7")
+function swapAlt(c,auto){
+ const a=c.alt;if(!a)return;const old=refOf(c);
+ Object.assign(c,refOf(a),{verses:a.verses||null,vw:null,match:[],pct:0,status:'',n:-1,rv:null,alt:auto?null:old});
+ c.reload=true;c.dirty=true;if(!c.verses)load(c);else{follow();render()}
+ if(auto)toast('Switched to '+c.label+': that’s what’s being read.');
+}
+const toVW=vs=>vs.flatMap((v,vi)=>v.t.split(' ').map(w=>({w,n:nw(w),vi})));
+// line up the verse words with what's being said, in order; the reading may start a little after the reference
+function align(vw,win){
+ const hit=new Array(vw.length).fill(false);let p=-1;
+ const anchor=(i,from)=>{const nx=vw[i+1]&&vw[i+1].n;if(!nx)return -1;for(let j=from;j<win.length-1;j++)if(win[j]===vw[i].n&&win[j+1]===nx)return j;return -1};
+ for(let i=0;i<vw.length;i++){
+  if(!vw[i].n)continue;let f=-1;
+  if(p>=0)for(let j=p;j<Math.min(win.length,p+8);j++)if(win[j]===vw[i].n){f=j;break}
+  if(f<0)f=anchor(i,Math.max(0,p));
+  if(f>=0){hit[i]=true;p=f+1}
+ }
+ // keep only runs of 2+ in a row, so stray "the"/"and" don't count
+ return hit.map((h,i)=>h&&(hit[i-1]||hit[i+1]));
 }
 // read-along: align what's being said against the verse words
 function follow(){
  if(!S)return;
  const W=words(allText());let changed=false;
- for(const c of S.cards){
+ for(const c of S.cards.slice()){
   if(!c.verses)continue;
-  if(!c.vw)c.vw=c.verses.flatMap((v,vi)=>v.t.split(' ').map(w=>({w,n:nw(w),vi})));
-  const win=W.slice(Math.max(0,c.sw-2),c.sw+c.vw.length*2+60);
-  const hit=new Array(c.vw.length).fill(false);let p=0;
-  for(let i=0;i<c.vw.length;i++){if(!c.vw[i].n)continue;for(let j=p;j<Math.min(win.length,p+8);j++){if(win[j]===c.vw[i].n){hit[i]=true;p=j+1;break}}}
-  // keep only runs of 2+ in a row, so stray "the"/"and" don't count
-  const m=hit.map((h,i)=>h&&(hit[i-1]||hit[i+1]));
+  if(!c.vw)c.vw=toVW(c.verses);
+  const win=W.slice(Math.max(0,c.sw-2),c.sw+Math.min(c.vw.length,400)*2+60);
+  const m=align(c.vw,win);
   const n=m.filter(Boolean).length,pct=c.vw.length?n/c.vw.length:0;
+  if(c.alt&&c.alt.verses){ // the second guess is clearly what's being read: switch to it
+   const a=c.alt;if(!a.vw)a.vw=toVW(a.verses);
+   const an=align(a.vw,win).filter(Boolean).length;
+   if(an>=6&&an/a.vw.length>=.5&&an>n*1.5){swapAlt(c,true);continue}
+  }
   const spoken=W.length-c.sw;
   let st;
   if(pct>=.5)st='ok';else if(spoken>c.vw.length+40&&pct<.15)st='no';else st=n?'part':'wait';
@@ -418,7 +447,7 @@ function cardHTML(c,isNow){
  const yv='https://www.bible.com/bible/111/'+c.b.code+'.'+c.ch+(c.vs!=null?'.'+c.vs+(c.ve!=null?'-'+c.ve:''):'')+'.NIV';
  return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(c.label)}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}</span></div>${body}
  ${c.verses?`<div class="bar${c.status==='ok'?' ok':''}"><i style="width:${pct}%"></i></div><p class="st${c.status==='ok'?' ok':''}">${STATUS[c.status]||''}${c.status!=='ok'&&c.rv&&c.rv.length&&c.verses.length>1?' Read so far: verse'+(c.rv.length>1?'s ':' ')+c.rv.join(', ')+'.':''}</p>`:''}
- <div class="acts"><button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
+ <div class="acts">${c.alt?`<button class="main" data-alt="${c.id}">Did you mean ${esc(c.alt.label)}?</button>`:''}<button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
 }
 function render(jump){
  if(!S)return;
@@ -434,6 +463,7 @@ function render(jump){
 }
 $('#cards').addEventListener('click',e=>{
  const t=e.target;
+ if(t.dataset.alt){const c=S.cards.find(c=>c.id==t.dataset.alt);if(c)swapAlt(c,false)}
  if(t.dataset.rm){S.cards=S.cards.filter(c=>c.id!=t.dataset.rm);render()}
  if(t.dataset.fix){
   const c=S.cards.find(c=>c.id==t.dataset.fix),el=$('#c'+c.id);if(el.querySelector('.fix'))return;
