@@ -84,6 +84,9 @@ details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
 #trans{font-size:14px;color:var(--mute);white-space:pre-wrap}
 #modebox label{display:flex;gap:10px;align-items:flex-start;margin:10px 0;cursor:pointer}#modebox input{margin-top:4px;accent-color:var(--red)}
 #aist{margin:6px 0;font-size:14px}#aist:empty{display:none}
+#mic{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute);margin:-6px 0 12px;width:100%;background:none;border:0;padding:0;text-align:left;font-family:inherit}
+#mic .bar{flex:0 0 70px;height:8px;border-radius:4px;background:var(--card);overflow:hidden}#mic .bar i{display:block;height:100%;width:0;background:var(--ok,#2e9e5b);transition:width .15s}
+#mic.bad{color:var(--red);font-weight:600}#mic.bad .bar{display:none}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;display:none;z-index:9}
 </style>
 </head>
@@ -103,12 +106,13 @@ details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
   <div id="aiopt"><div id="aist"></div><button id="dl">Download speech model (77 MB)</button></div>
  </div>
  <div class="note" id="support"></div>
- <div class="note"><b>Tips:</b> keep this tab open with the screen on (the app keeps it awake). Put the phone where it can hear the speaker. Allow the microphone when Safari asks. Pick the translation your church reads from at the top.</div>
+ <div class="note"><b>Tips:</b> keep this tab open with the screen on (the app keeps it awake). Put the phone where it can hear the speaker. Allow the microphone when Safari asks. Watching the service online? Play it on another device or a speaker: an iPhone won’t let a web page hear sound the same phone is playing. Pick the translation your church reads from at the top.</div>
  <div id="histwrap" hidden><h4>Past sermons</h4><div id="hist"></div></div>
 </section>
 
 <section id="live">
  <div id="heard" aria-live="polite"><span></span></div>
+ <button id="mic" hidden><span class="bar"><i></i></span><span id="micmsg"></span></button>
  <div id="chips"></div>
  <div id="empty">Listening for Bible references… try saying “John 3:16”.</div>
  <div id="cards"></div>
@@ -160,6 +164,7 @@ function prep(raw){
     .replace(/\b(?:third|3rd|three|iii)\s+(?=john\b)/g,'3 ')
     .replace(/(\d)\s*:\s*(\d)/g,'$1:$2')
     .replace(RUN,runToNums)
+    .replace(/\b(?:versus|verses is|verse is)\s+(?=~?\d)/g,'verses ') // how "verses 4" is often misheard
     .replace(/\s+/g,' ');
  return t;
 }
@@ -289,26 +294,67 @@ function aiFail(msg){
  if(S&&!S.end&&eng==='ai'){aiStop();eng='sr';toast('Switched to Safari speech.');if(!S.paused)startRec();setLive()}
 }
 async function aiStart(){
- aiLoad();
+ aiLoad();if(AI.starting)return;AI.starting=true;
  const C=window.AudioContext||window.webkitAudioContext;
- try{AI.ctx=new C();AI.ctx.resume()}catch(e){}
- try{AI.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}})}
- catch(e){S.paused=true;setLive();toast('Microphone blocked. Allow it in Safari settings, or type below.');return}
- const src=AI.ctx.createMediaStreamSource(AI.stream),node=AI.ctx.createScriptProcessor(4096,1,1);
- const ratio=AI.ctx.sampleRate/16000;let out=new Float32Array(1600),n=0,sum=0,cnt=0,ph=0;
+ let pre=null;try{pre=new C();pre.resume().catch(()=>{})}catch(e){} // unlocks audio while we're still inside the tap
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}})}
+ catch(e){AI.starting=false;try{pre&&pre.close()}catch(_){}S.paused=true;setLive();AI.blocked=true;micShow();toast('Microphone blocked. Allow it in Safari settings, or type below.');return}
+ AI.blocked=false;
+ // iPhone can hand an audio graph made before the mic opened nothing but silence, so build a fresh one now
+ // (Safari allows it while the mic is on), at the mic's own sample rate
+ try{pre&&pre.close()}catch(e){}
+ const tr=stream.getAudioTracks()[0],want=tr&&tr.getSettings?tr.getSettings().sampleRate:0;
+ let ctx;try{ctx=want?new C({sampleRate:want}):new C()}catch(e){ctx=new C()}
+ AI.stream=stream;AI.ctx=ctx;
+ if(tr){tr.onended=()=>{if(AI.stream===stream&&S&&!S.end&&!S.paused)AI.dead=true};tr.onunmute=()=>{if(AI.ctx===ctx)ctx.resume().catch(()=>{})}}
+ ctx.onstatechange=()=>{if(AI.ctx===ctx&&AI.on&&ctx.state!=='running'&&ctx.state!=='closed')ctx.resume().catch(()=>{})}; // e.g. after a phone call
+ const src=ctx.createMediaStreamSource(stream),node=ctx.createScriptProcessor(4096,1,1);
+ const ratio=ctx.sampleRate/16000;let out=new Float32Array(1600),n=0,sum=0,cnt=0,ph=0;
  node.onaudioprocess=ev=>{
-  if(!AI.on)return;const x=ev.inputBuffer.getChannelData(0);
+  const x=ev.inputBuffer.getChannelData(0);let pk=0;
+  for(let i=0;i<x.length;i+=8){const a=Math.abs(x[i]);if(a>pk)pk=a}
+  AI.cb++;AI.lvl=Math.max(pk,AI.lvl*.8);if(pk>1e-5)AI.soundAt=Date.now();if(pk>.006)AI.loudAt=Date.now();
+  if(!AI.on)return;
   for(let i=0;i<x.length;i++){sum+=x[i];cnt++;if(++ph>=ratio){ph-=ratio;out[n++]=sum/cnt;sum=cnt=0;if(n===1600){aiFrame(out);out=new Float32Array(1600);n=0}}}
  };
- src.connect(node);node.connect(AI.ctx.destination);AI.node=node;AI.on=!S.paused;
- try{await AI.ctx.resume()}catch(e){}
+ src.connect(node);node.connect(ctx.destination);AI.src=src;AI.node=node;AI.on=!S.paused;
+ AI.cb=0;AI.lvl=0;AI.since=AI.soundAt=AI.loudAt=Date.now();AI.dead=false;AI.starting=false;
+ try{await ctx.resume()}catch(e){}
 }
-function aiStop(){AI.on=false;aiCut(AI.frames.length);try{AI.stream&&AI.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{AI.ctx&&AI.ctx.close()}catch(e){}AI.stream=AI.ctx=AI.node=null}
+function aiAudioOff(){try{AI.stream&&AI.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{AI.ctx&&AI.ctx.close()}catch(e){}AI.stream=AI.ctx=AI.node=AI.src=null}
+function aiStop(){AI.on=false;aiCut(AI.frames.length);aiAudioOff()}
+function aiRestart(){aiCut(AI.frames.length);aiAudioOff();AI.fixes=(AI.fixes||0)+1;aiStart()}
+// ---------- microphone check: a level meter, and a restart if the phone sends no sound ----------
+function micState(){
+ if(!S||S.end||eng!=='ai')return'';
+ if(AI.blocked)return'blocked';if(S.paused)return'paused';if(AI.starting||!AI.ctx)return'starting';
+ const t=Date.now(),age=t-AI.since;
+ if(AI.dead)return'dead';
+ if(age>2500&&(AI.ctx.state!=='running'||AI.cb===0))return'dead'; // the audio never started
+ if(age>4000&&t-AI.soundAt>4000)return'dead'; // running, but pure digital silence
+ if(age>10000&&t-AI.loudAt>10000)return'quiet';
+ return'ok';
+}
+function micShow(){
+ const m=$('#mic'),st=micState();m.hidden=!st;if(!st)return;
+ const msg={blocked:'Microphone blocked. In Settings › Safari › Microphone, choose Allow, then tap here.',paused:'Paused.',starting:'Turning on the microphone…',
+  dead:'No sound is coming from the microphone. Tap here to restart it.',quiet:'Very quiet. Move the phone closer to a speaker.',ok:'Hearing sound'}[st];
+ m.className=st==='dead'||st==='blocked'?'bad':'';$('#micmsg').textContent=msg;
+ $('#mic .bar i').style.width=Math.min(100,Math.round(Math.sqrt(AI.lvl||0)*220))+'%';
+}
+$('#mic').onclick=()=>{const st=micState();if(st==='dead'||st==='blocked'||st==='quiet'){if(st==='blocked'){S.paused=false;setLive()}aiRestart();micShow()}};
+setInterval(()=>{
+ const st=micState();
+ if(st==='dead'&&(AI.fixes||0)<2&&!AI.starting){aiRestart()} // try to fix it on its own twice, then ask for a tap
+ else if(st==='dead'&&AI.ctx&&AI.ctx.state!=='running')AI.ctx.resume().catch(()=>{});
+ micShow();
+},500);
 // split the audio at natural pauses, ~3-12 seconds a piece
 function aiFrame(f){
  let e=0;for(let i=0;i<f.length;i++)e+=f[i]*f[i];const r=Math.sqrt(e/f.length);
  AI.noise=r<AI.noise?r:AI.noise+(r-AI.noise)*.005;
- const F=AI.frames;F.push({f,r,sp:r>Math.max(AI.noise*2,.0015)});
+ const F=AI.frames;F.push({f,r,sp:r>Math.max(AI.noise*2,.0005)});
  const n=F.length;let tail=0;for(let i=n-1;i>=0&&!F[i].sp;i--)tail++;
  if(tail===n){if(n>30)F.splice(0,n-5);return}
  if(n>=30&&tail>=4){aiCut(n);return}
