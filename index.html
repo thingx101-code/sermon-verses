@@ -6,7 +6,15 @@
 <meta name="theme-color" content="#14110f">
 <title>Sermon Verses</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" crossorigin="anonymous">
+<script>
+// lets the speech model use several cores at once (see sw.js); the very first time, the page reloads once, before listening starts
+if(!window.crossOriginIsolated&&'serviceWorker'in navigator&&window.isSecureContext&&!/[?&]nocoi/.test(location.search)){
+ navigator.serviceWorker.register('sw.js').then(()=>{
+  const go=()=>{try{if(S)return}catch(e){}if(sessionStorage.getItem('sv.coi'))return;sessionStorage.setItem('sv.coi','1');location.reload()};
+  if(navigator.serviceWorker.controller)go();else navigator.serviceWorker.addEventListener('controllerchange',go);
+ }).catch(()=>{})}
+</script>
 <style>
 :root{--bg:#fff;--card:#f5f2ed;--ink:#1b1714;--mute:#6d655d;--red:#c8102e;--hl:#ffd9e0;--line:#e5ded4;--ok:#1d7a46}
 @media(prefers-color-scheme:dark){:root{--bg:#14110f;--card:#221d19;--ink:#f3ede6;--mute:#a89e94;--red:#ff4d63;--hl:#5c1b27;--line:#3a322b;--ok:#4fc483}}
@@ -310,12 +318,13 @@ function startRec(){
 }
 
 // ---------- accurate listening: a Whisper speech model running on the phone (audio never leaves it) ----------
-const WCODE=`import{pipeline}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+const WCODE=`import{pipeline,env}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 let asr,P=null;
 // the book names are given to the model as "earlier text", so it expects them and spells them right
 const BK='Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, Samuel, Kings, Chronicles, Ezra, Nehemiah, Esther, Job, Psalm, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Colossians, Thessalonians, Timothy, Titus, Philemon, Hebrews, James, Peter, Jude, Revelation.';
 self.onmessage=async({data:m})=>{
  if(m.type==='load'){try{const id=m.model||'onnx-community/whisper-base.en',pc=p=>self.postMessage({type:'prog',p});
+  try{env.backends.onnx.wasm.numThreads=self.crossOriginIsolated&&m.threads||1}catch(e){} // several cores at once, where the page allows it
   // the listening half runs much faster on the graphics chip, where the phone has one we can use; otherwise everything runs on the processor
   if(m.gpu&&self.navigator&&navigator.gpu){try{if(await navigator.gpu.requestAdapter()){asr=await pipeline('automatic-speech-recognition',id,{device:{encoder_model:'webgpu',decoder_model_merged:'wasm'},dtype:{encoder_model:'q4',decoder_model_merged:'q8'},progress_callback:pc});await asr(new Float32Array(16000));self.postMessage({type:'gpu'})}}catch(e){asr=null}}
   if(!asr)asr=await pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:pc});
@@ -336,7 +345,7 @@ function aiLoad(){
  AI.w.onerror=e=>aiFail(e.message||'load');
  AI.w.onmessage=({data:m})=>{
   if(m.type==='prog'){const p=m.p;if(p.file&&p.total)AI.files[p.file]=[p.loaded||0,p.total];aiShow()}
-  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');LS.del('sv.gputry');if(AI.gpu)LS.set('sv.gpuok','1');aiShow();aiNext();if(LS.get('sv.a2ok')||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
+  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');LS.del('sv.gputry');if(AI.gpu)LS.set('sv.gpuok','1');LS.del('sv.thtry');if(AI.thr>1)LS.set('sv.throk','1');aiShow();aiNext();if(LS.get('sv.a2ok')||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
   else if(m.type==='fail')aiFail(m.msg);
   else if(m.type==='gpu')AI.gpu=true;
   else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);AI.lastMs=m.ms;if(m.peek)aiPeekText(m.text);else aiText(m.text);aiNext()}
@@ -344,7 +353,9 @@ function aiLoad(){
  // (if trying the graphics chip ever crashed the page, stick to the processor)
  // (and its extra files only download after the button is tapped, never by surprise over cellular)
  const gt=+(LS.get('sv.gputry')||0),gpu=!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
- AI.w.postMessage({type:'load',gpu});aiShow();
+ // several cores (if that ever failed or crashed the page, use one)
+ const tt=+(LS.get('sv.thtry')||0);AI.thr=window.crossOriginIsolated&&!LS.get('sv.nothr')&&(tt<2||!!LS.get('sv.throk'))?4:1;if(AI.thr>1&&!LS.get('sv.throk'))LS.set('sv.thtry',String(tt+1));
+ AI.w.postMessage({type:'load',gpu,threads:AI.thr});aiShow();
 }
 // ---------- double-check: a bigger, slower model re-listens to every ~20 s in the background ----------
 // The fast model above shows verses within seconds; this one catches the ones it misheard or missed.
@@ -365,7 +376,7 @@ function a2Load(){
   else if(m.type==='gpu')A2.gpu=true;
   else if(m.type==='text'){A2.busy=false;try{a2Text(m.text,A2.meta)}catch(e){}a2Next();a2Idle()}
  };
- A2.w.postMessage({type:'load',model:'onnx-community/whisper-small.en',gpu:!!AI.gpu});aiShow(); // graphics chip only if it already worked for the fast model
+ A2.w.postMessage({type:'load',model:'onnx-community/whisper-small.en',gpu:!!AI.gpu,threads:AI.thr>1?2:1}); // fewer cores than the fast model, so it doesn't slow it downaiShow(); // graphics chip only if it already worked for the fast model
 }
 function a2Idle(){if(!A2.busy&&A2.onIdle){const f=A2.onIdle;A2.onIdle=null;f()}}
 function a2Add(a){
@@ -423,7 +434,9 @@ function aiShow(){
  if(S&&!S.end&&eng==='ai'&&AI.state==='loading'&&!S.committed)$('#heard span').textContent='Getting the speech model ready… '+aiPct()+'%. Keep going: what’s said now is saved and caught up.';
 }
 function aiFail(msg){
- console.warn('speech model:',msg);try{AI.w&&AI.w.terminate()}catch(e){}AI.w=null;AI.state='fail';aiShow();
+ console.warn('speech model:',msg);try{AI.w&&AI.w.terminate()}catch(e){}AI.w=null;
+ if(AI.thr>1){LS.set('sv.nothr','1');LS.del('sv.throk');AI.state='';AI.busy=false;aiLoad();return} // several cores didn't work here: try again on one
+ AI.state='fail';aiShow();
  if(S&&!S.end&&eng==='ai'){aiStop();eng='sr';toast('Switched to Safari speech.');if(!S.paused)startRec();setLive()}
 }
 async function aiStart(){
