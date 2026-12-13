@@ -82,6 +82,8 @@ h4{font:600 21px/1.2 Newsreader,Georgia,serif;margin:26px 0 10px}
 #hist span{color:var(--mute);font-size:14px}
 details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
 #trans{font-size:14px;color:var(--mute);white-space:pre-wrap}
+#modebox label{display:flex;gap:10px;align-items:flex-start;margin:10px 0;cursor:pointer}#modebox input{margin-top:4px;accent-color:var(--red)}
+#aist{margin:6px 0;font-size:14px}#aist:empty{display:none}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;display:none;z-index:9}
 </style>
 </head>
@@ -94,6 +96,11 @@ details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
   <h2>Every verse, the moment it's preached.</h2>
   <p>Tap start when the sermon begins. When your pastor names a verse, it opens here, follows along as it's read, and you get a summary at the end.</p>
   <button class="main" id="go">Start listening</button>
+ </div>
+ <div class="note" id="modebox"><b>Listening mode</b>
+  <label><input type="radio" name="eng" value="ai"><span><b>Accurate</b> (recommended): a speech model runs right on your phone, so it catches verse references much better. Audio never leaves your phone.</span></label>
+  <label><input type="radio" name="eng" value="sr"><span><b>Quick</b>: Safari’s built-in speech. Nothing to download, but it often mishears references.</span></label>
+  <div id="aiopt"><div id="aist"></div><button id="dl">Download speech model (77 MB)</button></div>
  </div>
  <div class="note" id="support"></div>
  <div class="note"><b>Tips:</b> keep this tab open with the screen on (the app keeps it awake). Put the phone where it can hear the speaker. Allow the microphone when Safari asks. Pick the translation your church reads from at the top.</div>
@@ -220,7 +227,6 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block
 
 // ---------- speech ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-$('#support').innerHTML=SR?'<b>Ready.</b> Live listening is supported in this browser.':'<b>Live listening isn’t available in this browser.</b> On iPhone, open this page in <b>Safari</b> (iOS 14.5 or newer) and make sure Siri &amp; Dictation is turned on in Settings. You can still type references below.';
 
 function startRec(){
  if(!SR)return;
@@ -242,6 +248,102 @@ function startRec(){
   setTimeout(()=>{try{rec.start()}catch(e){}},250);
  };
  try{rec.start()}catch(e){}
+}
+
+// ---------- accurate listening: a Whisper speech model running on the phone (audio never leaves it) ----------
+const WCODE=`import{pipeline}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+let asr;
+self.onmessage=async({data:m})=>{
+ if(m.type==='load'){try{asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-base.en',{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:p=>self.postMessage({type:'prog',p})});self.postMessage({type:'ready'})}catch(e){self.postMessage({type:'fail',msg:String(e&&e.message||e)})}}
+ else if(m.type==='run'){const t0=performance.now();let text='';try{text=(await asr(m.audio)).text||''}catch(e){}self.postMessage({type:'text',text,ms:performance.now()-t0,sec:m.audio.length/16000})}
+};`;
+let eng=LS.get('sv.eng')||'ai';
+const AI={w:null,state:'',files:{},frames:[],noise:.002,q:[],busy:false,ctx:null,node:null,stream:null,on:false,onIdle:null,stats:[]};
+function aiLoad(){
+ if(AI.w)return;AI.state='loading';AI.files={};
+ try{AI.w=new Worker(URL.createObjectURL(new Blob([WCODE],{type:'text/javascript'})),{type:'module'})}catch(e){aiFail('worker');return}
+ AI.w.onerror=e=>aiFail(e.message||'load');
+ AI.w.onmessage=({data:m})=>{
+  if(m.type==='prog'){const p=m.p;if(p.file&&p.total)AI.files[p.file]=[p.loaded||0,p.total];aiShow()}
+  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');aiShow();aiNext()}
+  else if(m.type==='fail')aiFail(m.msg);
+  else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);aiText(m.text);aiNext()}
+ };
+ AI.w.postMessage({type:'load'});aiShow();
+}
+function aiPct(){let a=0,b=0;for(const k in AI.files){a+=AI.files[k][0];b+=AI.files[k][1]}return b?Math.min(99,Math.round(a/b*100)):0}
+function aiShow(){
+ const st=$('#aist'),dl=$('#dl');
+ if(AI.state==='ready'){st.textContent='Speech model ready. Accurate listening works.';dl.hidden=true}
+ else if(AI.state==='loading'){st.textContent='Getting the speech model ready… '+aiPct()+'%';dl.hidden=true}
+ else if(AI.state==='fail'){st.textContent='The speech model couldn’t load on this device. Using Safari’s speech instead.';dl.hidden=true}
+ else{st.textContent=LS.get('sv.aiok')?'':'First time only: download the speech model at home on Wi‑Fi (about 77 MB).';dl.hidden=eng!=='ai'}
+ $('#aiopt').hidden=eng!=='ai';
+ if(S&&!S.end&&eng==='ai'&&AI.state==='loading'&&!S.committed)$('#heard span').textContent='Getting the speech model ready… '+aiPct()+'%. Keep going: what’s said now is saved and caught up.';
+}
+function aiFail(msg){
+ console.warn('speech model:',msg);try{AI.w&&AI.w.terminate()}catch(e){}AI.w=null;AI.state='fail';aiShow();
+ if(S&&!S.end&&eng==='ai'){aiStop();eng='sr';toast('Switched to Safari speech.');if(!S.paused)startRec();setLive()}
+}
+async function aiStart(){
+ aiLoad();
+ const C=window.AudioContext||window.webkitAudioContext;
+ try{AI.ctx=new C();AI.ctx.resume()}catch(e){}
+ try{AI.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true,channelCount:1}})}
+ catch(e){S.paused=true;setLive();toast('Microphone blocked. Allow it in Safari settings, or type below.');return}
+ const src=AI.ctx.createMediaStreamSource(AI.stream),node=AI.ctx.createScriptProcessor(4096,1,1);
+ const ratio=AI.ctx.sampleRate/16000;let out=new Float32Array(1600),n=0,sum=0,cnt=0,ph=0;
+ node.onaudioprocess=ev=>{
+  if(!AI.on)return;const x=ev.inputBuffer.getChannelData(0);
+  for(let i=0;i<x.length;i++){sum+=x[i];cnt++;if(++ph>=ratio){ph-=ratio;out[n++]=sum/cnt;sum=cnt=0;if(n===1600){aiFrame(out);out=new Float32Array(1600);n=0}}}
+ };
+ src.connect(node);node.connect(AI.ctx.destination);AI.node=node;AI.on=!S.paused;
+ try{await AI.ctx.resume()}catch(e){}
+}
+function aiStop(){AI.on=false;aiCut(AI.frames.length);try{AI.stream&&AI.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{AI.ctx&&AI.ctx.close()}catch(e){}AI.stream=AI.ctx=AI.node=null}
+// split the audio at natural pauses, ~3-12 seconds a piece
+function aiFrame(f){
+ let e=0;for(let i=0;i<f.length;i++)e+=f[i]*f[i];const r=Math.sqrt(e/f.length);
+ AI.noise=r<AI.noise?r:AI.noise+(r-AI.noise)*.005;
+ const F=AI.frames;F.push({f,r,sp:r>Math.max(AI.noise*2,.0015)});
+ const n=F.length;let tail=0;for(let i=n-1;i>=0&&!F[i].sp;i--)tail++;
+ if(tail===n){if(n>30)F.splice(0,n-5);return}
+ if(n>=30&&tail>=4){aiCut(n);return}
+ if(n>=120){let k=n-40;for(let i=n-40;i<n-2;i++)if(F[i].r<F[k].r)k=i;aiCut(k+1)}
+}
+function aiCut(k){
+ const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<4)return;
+ const a=new Float32Array(seg.length*1600);seg.forEach((x,i)=>a.set(x.f,i*1600));
+ AI.q.push(a);aiNext();
+}
+function aiNext(){
+ if(AI.busy||AI.state!=='ready'||!AI.q.length){if(!AI.busy&&(!AI.q.length||AI.state!=='ready')&&AI.onIdle){const f=AI.onIdle;AI.onIdle=null;f()}return}
+ let a=AI.q.shift(); // if the phone fell behind, join waiting pieces (up to 30 s)
+ while(AI.q.length&&a.length+AI.q[0].length<=480000){const b=AI.q.shift(),c=new Float32Array(a.length+b.length);c.set(a);c.set(b,a.length);a=c}
+ AI.busy=true;AI.w.postMessage({type:'run',audio:a},[a.buffer]);
+}
+function aiText(t){
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();
+ if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
+ S.sess=t;heard(true);commit();
+}
+window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI; // for testing
+function setEng(v,save){
+ eng=v;if(save)LS.set('sv.eng',v);
+ document.querySelectorAll('input[name=eng]').forEach(r=>r.checked=r.value===eng);
+ const okAI=!!(navigator.mediaDevices&&window.WebAssembly&&window.Worker);
+ $('#support').innerHTML=eng==='ai'?(okAI?'':'<b>Accurate listening isn’t available in this browser.</b> Choose Quick, or update iOS.')
+  :(SR?'<b>Ready.</b> Quick listening is supported in this browser.':'<b>Quick listening isn’t available in this browser.</b> On iPhone, open this page in <b>Safari</b> and make sure Siri &amp; Dictation is turned on in Settings. You can still type references below.');
+ $('#support').hidden=!$('#support').innerHTML;
+ if(eng==='ai'&&LS.get('sv.aiok'))aiLoad(); // already downloaded once: load it from the phone's storage
+ aiShow();
+}
+document.querySelectorAll('input[name=eng]').forEach(r=>r.onchange=()=>setEng(r.value,true));
+$('#dl').onclick=()=>aiLoad();
+setEng(eng);
+function listen(on){ // start/resume or pause with the chosen engine
+ if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}}}else{AI.on=false;aiCut(AI.frames.length)}}
+ else{if(on){try{rec?rec.start():startRec()}catch(e){startRec()}}else{try{rec&&rec.stop()}catch(e){}}}
 }
 function commit(){if(!S||!S.sess)return;process(true);S.committed=(S.committed+' '+S.sess).trim();S.sess='';S.seen=new Set()}
 function heard(final){
@@ -345,21 +447,21 @@ $('#chips').addEventListener('click',e=>{const id=e.target.dataset.go;if(id){S.f
 
 // ---------- controls ----------
 async function keepAwake(){try{if('wakeLock' in navigator&&!wake)wake=await navigator.wakeLock.request('screen');wake&&wake.addEventListener('release',()=>wake=null)}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.end){keepAwake();if(!S.paused){try{rec&&rec.start()}catch(e){}}}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S&&!S.end){keepAwake();if(!S.paused){if(eng==='ai'){try{AI.ctx&&AI.ctx.resume()}catch(e){}}else{try{rec&&rec.start()}catch(e){}}}}});
 function setLive(){
- $('#dot').className='dot'+(S&&!S.paused&&!S.end&&SR?' on':'');
+ $('#dot').className='dot'+(S&&!S.paused&&!S.end&&(eng==='ai'||SR)?' on':'');
  $('#pause').textContent=S&&S.paused?'Resume':'Pause';
 }
 $('#go').onclick=()=>{
  S=fresh();$('#home').style.display='none';$('#sum').style.display='none';$('#live').style.display='block';$('#dock').hidden=false;
  $('#cards').innerHTML='';$('#cards').dataset.ids='';render();
- startRec();keepAwake();setLive();
+ if(eng==='ai'&&AI.state==='fail')eng=SR?'sr':'ai';
+ listen(true);keepAwake();setLive();aiShow();
  clearInterval(timer);timer=setInterval(()=>{$('#clock').textContent=fmt(now());draft()},1000);
 };
 $('#pause').onclick=()=>{
  if(!S)return;S.paused=!S.paused;
- if(S.paused){try{rec&&rec.stop()}catch(e){}}else{try{rec?rec.start():startRec()}catch(e){startRec()}}
- setLive();
+ listen(!S.paused);setLive();
 };
 $('#typed').addEventListener('keydown',e=>{
  if(e.key!=='Enter'||!S)return;const v=e.target.value.trim();if(!v)return;e.target.value='';
@@ -373,9 +475,10 @@ $('#typed').addEventListener('keydown',e=>{
 });
 $('#tr').onchange=e=>{trans=e.target.value;try{localStorage.setItem('sv.tr',trans)}catch(x){}if(S)S.cards.forEach(c=>{c.vw=null;c.match=[];load(c)})};
 $('#end').onclick=()=>{
- if(!S)return;S.paused=true;try{rec&&rec.stop()}catch(e){}commit();S.end=Date.now();
- clearInterval(timer);try{wake&&wake.release()}catch(e){}wake=null;
- const rec0=save();setLive();showSummary(rec0);
+ if(!S||S.end||S.ending)return;S.paused=true;try{rec&&rec.stop()}catch(e){}
+ const fin=()=>{if(!S||S.end)return;commit();S.end=Date.now();clearInterval(timer);try{wake&&wake.release()}catch(e){}wake=null;const rec0=save();setLive();showSummary(rec0)};
+ if(AI.stream){aiStop();if(AI.state==='ready'&&(AI.busy||AI.q.length)){S.ending=true;toast('Finishing the last few words…');AI.onIdle=fin;setTimeout(fin,15000);return}}
+ fin();
 };
 
 // ---------- saving ----------
