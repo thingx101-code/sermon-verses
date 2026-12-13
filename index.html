@@ -392,7 +392,7 @@ function showHist(){
 
 // ---------- summary ----------
 const STOP=new Set('about above after again against all also although always among another anyone anything are around because been before being below between both but came can cannot come could did does doing done down during each even ever every few first for from further gets give going gonna gotta had has have having here hers herself him himself his how however into its itself just know knows like little look made make many maybe might more most much must myself never next not nothing now off often once one only other others our ours ourselves out over own people really right said same say saying says see seen she should since some something still such sure take tell than thank thanks that thats the their theirs them themselves then there therefore these they thing things think this those though through thus today together too toward under until upon very want wanna was way well went were what whatever when where whether which while who whom whose why will with within without would yeah yes yet you your yours yourself yourselves amen let lets back called okay talk talking verse verses chapter bible book read reading turn turned church morning everybody somebody church going got get gotta really those whole kind word words shall unto'.split(' '));
-BOOKS.forEach(b=>b.al.forEach(a=>a.split(' ').forEach(w=>STOP.add(w))));
+BOOKS.forEach(b=>b.al.forEach(a=>a.split(' ').forEach(w=>STOP.add(w))));Object.keys(NW).forEach(w=>STOP.add(w));
 function showSummary(x){
  $('#home').style.display='none';$('#live').style.display='none';$('#dock').hidden=true;$('#clock').textContent='';
  const W=x.text.split(/\s+/).filter(Boolean);
