@@ -109,9 +109,10 @@ details{margin:20px 0}summary{cursor:pointer;color:var(--mute)}
   <button class="main" id="go">Start listening</button>
  </div>
  <div class="note" id="modebox"><b>Listening mode</b>
-  <label><input type="radio" name="eng" value="ai"><span><b>Accurate</b> (recommended): a speech model runs right on your phone, so it catches verse references much better. Audio never leaves your phone.</span></label>
+  <label><input type="radio" name="eng" value="ai"><span><b>Accurate</b> (recommended): a speech model runs right on your phone, so it catches verse references much better. The model keeps the audio on your phone.</span></label>
   <label><input type="radio" name="eng" value="sr"><span><b>Quick</b>: Safari’s built-in speech. Nothing to download, but it often mishears references.</span></label>
-  <div id="aiopt"><div id="aist"></div><button id="dl">Download speech models</button></div>
+  <div id="aiopt"><div id="aist"></div><button id="dl">Download speech models</button>
+   <label id="qgl"><input type="checkbox" id="qg"><span><b>Instant first guess</b>: Safari’s speech also listens, so a verse pops up in about a second, marked “checking” until the speech model confirms it (a wrong guess disappears). Safari’s speech may use Apple’s servers, like dictation.</span></label></div>
  </div>
  <div class="note" id="support"></div>
  <div class="note"><b>Tips:</b> keep this tab open with the screen on (the app keeps it awake). Put the phone where it can hear the speaker. Allow the microphone when Safari asks. Watching the service online? Play it on another device or a speaker: an iPhone won’t let a web page hear sound the same phone is playing. Pick the translation your church reads from at the top.</div>
@@ -317,6 +318,34 @@ function startRec(){
  try{rec.start()}catch(e){}
 }
 
+// ---------- instant first guess: Safari's own speech, running alongside the speech model ----------
+// It hears a reference in about a second but often gets numbers wrong, so its cards say "checking"
+// until the speech model hears the same verse; a guess the model never confirms is taken away.
+const QG={rec:null,on:false,seen:{},t0:0,fails:0};
+const qgWant=()=>!!SR&&eng==='ai'&&LS.get('sv.qg')!=='0'&&!LS.get('sv.noqg');
+function qgStart(){
+ if(!qgWant()||QG.on||!S||S.paused||S.end)return;
+ const r=new SR();r.continuous=true;r.interimResults=true;r.lang='en-US';QG.rec=r;QG.on=true;QG.fails=0;
+ r.onresult=e=>{const R=e.results,n=R.length;let t='';for(let i=Math.max(0,n-2);i<n;i++)t+=' '+R[i][0].transcript;qgText(t,R[n-1].isFinal)};
+ r.onerror=e=>{if(/not-allowed|audio-capture/.test(e.error))qgStop()};
+ r.onstart=()=>{QG.t0=Date.now()};
+ r.onend=()=>{if(QG.rec!==r||!QG.on)return;if(Date.now()-QG.t0<1500&&++QG.fails>=5){qgStop();return}
+  setTimeout(()=>{if(QG.rec===r&&QG.on)try{r.start()}catch(e){}},300)};
+ QG.t0=Date.now();try{r.start()}catch(e){QG.on=false;QG.rec=null}
+}
+function qgStop(){QG.on=false;const r=QG.rec;QG.rec=null;try{r&&r.abort()}catch(e){}}
+function qgText(t,final){
+ if(!S||S.end||S.paused)return;t=t.replace(/\s+/g,' ').trim();if(!t)return;
+ for(const r of detect(t,S.ctx,{trim:final?0:1})){ // (the last word may still change, unless Safari says it's final)
+  if(r.bare||r.vs==null)continue; // only a full "book chapter:verse": a lone number is too easy to mishear
+  if(QG.seen[r.key]&&now()-QG.seen[r.key]<60000)continue;QG.seen[r.key]=now();
+  if(S.cards.some(c=>c.key===r.key||(c.b===r.b&&c.ch===r.ch&&c.vs!=null&&c.vs<=r.vs&&(c.ve||c.vs)>=(r.ve||r.vs))))continue;
+  const n=S.cards.length;QG.adding=true;try{addCard(r,S.committed?S.committed.split(/\s+/).length:0)}finally{QG.adding=false}
+  if(S.cards.length>n){const c=S.cards[S.cards.length-1];c.pending=1;c.qg=1;c.dirty=true;render()}
+ }
+}
+window.__qgText=qgText;window.__QG=QG; // for testing
+
 // ---------- accurate listening: a Whisper speech model running on the phone (audio never leaves it) ----------
 const WCODE=`import{pipeline,env}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 let asr,P=null;
@@ -467,9 +496,10 @@ async function aiStart(){
  src.connect(node);node.connect(ctx.destination);AI.src=src;AI.node=node;AI.on=!S.paused;
  AI.cb=0;AI.lvl=0;AI.since=AI.soundAt=AI.loudAt=Date.now();AI.dead=false;AI.starting=false;
  try{await ctx.resume()}catch(e){}
+ setTimeout(qgStart,1500); // the instant guess starts once the model's microphone is running
 }
 function aiAudioOff(){try{AI.stream&&AI.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{AI.ctx&&AI.ctx.close()}catch(e){}AI.stream=AI.ctx=AI.node=AI.src=null}
-function aiStop(){AI.on=false;aiCut(AI.frames.length);aiAudioOff()}
+function aiStop(){AI.on=false;qgStop();aiCut(AI.frames.length);aiAudioOff()}
 function aiRestart(){aiCut(AI.frames.length);aiAudioOff();AI.fixes=(AI.fixes||0)+1;aiStart()}
 // ---------- microphone check: a level meter, and a restart if the phone sends no sound ----------
 function micState(){
@@ -492,6 +522,8 @@ function micShow(){
 $('#mic').onclick=()=>{const st=micState();if(st==='dead'||st==='blocked'||st==='quiet'){if(st==='blocked'){S.paused=false;setLive()}aiRestart();micShow()}};
 setInterval(()=>{
  const st=micState();
+ // the microphone went silent right after Safari's speech started: on this phone they can't share it, so the model wins
+ if(st==='dead'&&QG.on&&Date.now()-QG.t0<10000){qgStop();LS.set('sv.noqg','1');qgUI();toast('Instant guesses turned off: on this phone they block the microphone.')}
  if(st==='dead'&&(AI.fixes||0)<2&&!AI.starting){aiRestart()} // try to fix it on its own twice, then ask for a tap
  else if(st==='dead'&&AI.ctx&&AI.ctx.state!=='running')AI.ctx.resume().catch(()=>{});
  micShow();
@@ -548,7 +580,7 @@ function aiText(t){
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
  // a card from an early look that two full results didn't confirm was a misheard half-sentence: take it away
- const before=S.cards.length;S.cards=S.cards.filter(c=>!c.pending||++c.pending<=2);if(S.cards.length<before)render();
+ const before=S.cards.length;S.cards=S.cards.filter(c=>!c.pending||++c.pending<=2||c.qg&&now()-c.t<12000); // (an instant guess gets at least 12 s: the model may be behind)if(S.cards.length<before)render();
 }
 window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI;window.__aiText=aiText;window.__aiFrame=aiFrame;window.__S=()=>S;window.__a2Text=a2Text;window.__A2=A2; // for testing
 function setEng(v,save){
@@ -567,9 +599,12 @@ $('#dl').onclick=()=>{
  if(navigator.gpu&&!LS.get('sv.gpudl')){LS.set('sv.gpudl','1');if(AI.w){LS.set('sv.a2want','1');location.reload();return}}
  A2.want=true;aiLoad();if(AI.state==='ready')a2Load()};
 if(LS.get('sv.a2want')){LS.del('sv.a2want');A2.want=true}
+function qgUI(){$('#qgl').hidden=!SR;$('#qg').checked=!!SR&&LS.get('sv.qg')!=='0'&&!LS.get('sv.noqg')}
+$('#qg').onchange=e=>{const on=e.target.checked;LS.set('sv.qg',on?'1':'0');if(on){LS.del('sv.noqg');if(S&&!S.paused&&!S.end&&AI.on)qgStart()}else qgStop()};
+qgUI();
 setEng(eng);
 function listen(on){ // start/resume or pause with the chosen engine
- if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}}}else{AI.on=false;aiCut(AI.frames.length)}}
+ if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}setTimeout(qgStart,1000)}}else{AI.on=false;qgStop();aiCut(AI.frames.length)}}
  else{if(on){try{rec?rec.start():startRec()}catch(e){startRec()}}else{try{rec&&rec.stop()}catch(e){}}}
 }
 function commit(){if(!S||!S.sess)return;process(true);S.committed=(S.committed+' '+S.sess).trim();S.tail=S.sess.trim().split(/\s+/).slice(-5).join(' ');S.prevSeen=S.seen;S.sess='';S.seen=new Set()}
@@ -602,12 +637,14 @@ function process(full){
 function addCard(r,sw,quiet){
  // the same passage again, or a verse inside one already shown ("Isaiah 55:6" after "Isaiah 55:6-7"): that card
  let c=S.cards.find(x=>x.key===r.key)||(r.vs!=null&&S.cards.find(x=>x.b===r.b&&x.ch===r.ch&&x.vs!=null&&x.vs<=r.vs&&(x.ve||x.vs)>=(r.ve||r.vs)));
- if(c&&c.pending){c.pending=0;c.last=now()} // the full result confirms an early look: same mention, not a new one
+ if(c&&c.pending){c.pending=0;c.last=now();c.dirty=true} // the full result confirms an early look: same mention, not a new one
  else if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
  else{
   // a bare chapter just refined into chapter:verse ("Romans 8" ... "28")
   const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&((x.b===r.b&&x.ch===r.ch)||(x.alt&&x.alt.key===r.key))&&now()-x.t<10000&&x.mentions===1);
   if(i>=0)S.cards.splice(i,1);
+  // the model heard a different verse in the same book that Safari just guessed ("John 3:17" for 3:16): the guess was wrong
+  if(!QG.adding)S.cards=S.cards.filter(x=>!(x.qg&&x.pending&&x.b===r.b&&now()-x.t<20000));
   c={id:++S.seq,key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:r.alt?refOf(r.alt):null,t:now(),last:now(),mentions:1,sw,verses:null,err:0,match:[],pct:0,status:''};
   S.cards.push(c);load(c);
  }
@@ -711,7 +748,7 @@ function cardHTML(c,isNow){
  else{let k=0,last=-1,out='';for(const x of c.vw){if(x.vi!==last){last=x.vi;const v=c.verses[x.vi];out+=(out?' ':'')+'<sup>'+(v.c!==c.ch?v.c+':':'')+v.v+'</sup>'}out+=(c.match[k]?'<span class="m">'+esc(x.w)+'</span>':esc(x.w))+' ';k++}body='<div class="txt">'+out+'</div>'}
  const pct=Math.round(c.pct*100);
  const yv='https://www.bible.com/bible/111/'+c.b.code+'.'+c.ch+(c.vs!=null?'.'+c.vs+(c.ve!=null?'-'+c.ve:''):'')+'.NIV';
- return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(c.label)}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}${c.verses&&c.verses.kjv&&trans!=='kjv'?' · KJV':''}</span></div>${body}
+ return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(c.label)}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.pending&&c.qg?' · checking…':''}${c.mentions>1?' · said '+c.mentions+'×':''}${c.verses&&c.verses.kjv&&trans!=='kjv'?' · KJV':''}</span></div>${body}
  ${c.verses?`<div class="bar${c.status==='ok'?' ok':''}"><i style="width:${pct}%"></i></div><p class="st${c.status==='ok'?' ok':''}">${STATUS[c.status]||''}${c.status!=='ok'&&c.rv&&c.rv.length&&c.verses.length>1?' Read so far: verse'+(c.rv.length>1?'s ':' ')+c.rv.join(', ')+'.':''}</p>`:''}
  <div class="acts">${c.alt?`<button class="main" data-alt="${c.id}">Did you mean ${esc(c.alt.label)}?</button>`:''}<button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
 }
@@ -771,7 +808,7 @@ $('#typed').addEventListener('keydown',e=>{
 });
 $('#tr').onchange=e=>{trans=e.target.value;try{localStorage.setItem('sv.tr',trans)}catch(x){}if(S)S.cards.forEach(c=>{c.vw=null;c.match=[];load(c)})};
 $('#end').onclick=()=>{
- if(!S||S.end||S.ending)return;S.paused=true;try{rec&&rec.stop()}catch(e){}
+ if(!S||S.end||S.ending)return;S.paused=true;try{rec&&rec.stop()}catch(e){}qgStop();
  const fin=()=>{if(!S||S.end)return;commit();S.end=Date.now();clearInterval(timer);try{wake&&wake.release()}catch(e){}wake=null;const rec0=save();setLive();showSummary(rec0)};
  if(AI.stream){aiStop();A2.flushing=true;a2Next();
   const wa=AI.state==='ready'&&(AI.busy||AI.q.length),wb=A2.state==='ready'&&A2.busy;
