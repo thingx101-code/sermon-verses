@@ -188,12 +188,12 @@ function detect(raw,ctx,opts={}){
   // chapter-only on a name-like book ("John, one of...", "mark ten") needs "chapter" or digits from the recognizer
   if(r.vs==null&&b.person&&b.ch>1&&!m[2]&&(m[3]||opts.strict))continue;
   r.at=t.slice(0,m.index).split(' ').length;
-  found.push(r);spans.push([m.index,m.index+m[0].length]);ctx={b:r.b,ch:r.ch};
+  r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
  }
  BARE_RE.lastIndex=0;
  while((m=BARE_RE.exec(t))){
   if(spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))continue;
-  const c=ctx||opts.ctx;if(!c)continue;
+  const prev=found.filter(f=>!f.bare&&f.idx<m.index).pop(),c=prev?{b:prev.b,ch:prev.ch}:(ctx||opts.ctx);if(!c)continue;
   const r=mkRef(c.b,m[1]?+m[1]:c.ch,+m[2],m[3]!=null?+m[3]:null);
   if(!r||r.vs==null)continue;
   r.at=t.slice(0,m.index).split(' ').length;r.bare=1;found.push(r);
