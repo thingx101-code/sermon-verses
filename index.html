@@ -330,7 +330,7 @@ function aiText(t){
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
 }
-window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI; // for testing
+window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI;window.__aiText=aiText; // for testing
 function setEng(v,save){
  eng=v;if(save)LS.set('sv.eng',v);
  document.querySelectorAll('input[name=eng]').forEach(r=>r.checked=r.value===eng);
@@ -348,7 +348,7 @@ function listen(on){ // start/resume or pause with the chosen engine
  if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}}}else{AI.on=false;aiCut(AI.frames.length)}}
  else{if(on){try{rec?rec.start():startRec()}catch(e){startRec()}}else{try{rec&&rec.stop()}catch(e){}}}
 }
-function commit(){if(!S||!S.sess)return;process(true);S.committed=(S.committed+' '+S.sess).trim();S.sess='';S.seen=new Set()}
+function commit(){if(!S||!S.sess)return;process(true);S.committed=(S.committed+' '+S.sess).trim();S.tail=S.sess.trim().split(/\s+/).slice(-5).join(' ');S.prevSeen=S.seen;S.sess='';S.seen=new Set()}
 function heard(final){
  const t=allText().split(/\s+/).slice(-40).join(' ');$('#heard span').textContent=t;
  process(final);clearTimeout(idle);idle=setTimeout(()=>process(true),1300);
@@ -357,8 +357,11 @@ function heard(final){
 function process(full){
  if(!S)return;
  const base=S.committed?S.committed.split(/\s+/).length:0;
- const refs=detect(S.sess,S.ctx,{trim:full?0:3});
+ // include the last few words of the previous piece, so "Romans 8 | 28" split by a pause is still caught
+ const tw=S.tail?prep(S.tail).trim().split(' ').length:0;
+ const refs=detect((S.tail?S.tail+' ':'')+S.sess,S.ctx,{trim:full?0:3});
  for(const r of refs){
+  r.at-=tw;if(r.at<2){if(r.bare||S.prevSeen&&S.prevSeen.has(r.key))continue;r.at=2} // starts in the carried-over words
   if(S.seen.has(r.key))continue;S.seen.add(r.key);
   addCard(r,base+r.at);S.ctx={b:r.b,ch:r.ch};
  }
@@ -437,7 +440,7 @@ function follow(){
  }
  if(changed)render();
 }
-const STATUS={ok:'Read aloud — matches what’s on screen ✓',no:'Not read aloud word-for-word (may be a different translation, or just referenced)',part:'Following along…',wait:'Waiting for the reading…'};
+const STATUS={ok:'Read aloud — matches what’s on screen ✓',no:'Mentioned, not read aloud. It’s still noted in your summary.',part:'Following along…',wait:'Waiting for the reading…'};
 function cardHTML(c,isNow){
  let body;
  if(c.err)body='<p class="meta">Couldn’t load this passage. Check your connection, or tap Fix to correct the reference.</p>';
@@ -541,16 +544,16 @@ function showSummary(x){
  const dur=x.end-x.start,top=themes.slice(0,3).map(t=>t[0]);
  const headline=cards.length?`${cards.length} verse${cards.length>1?'s':''}${bl.length?', mostly from '+bl[0][0]:''}`:'No verses detected';
  $('#sum').innerHTML=`<h2>${esc(headline)}</h2><p class="meta">${esc(new Date(x.start).toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}))}${top.length?' · themes: '+top.map(esc).join(', '):''}</p>
- <div class="stats"><div><b>${fmt(dur)}</b><span>length</span></div><div><b>${cards.length}</b><span>verses</span></div><div><b>${read}</b><span>read aloud &amp; matched</span></div></div>
+ <div class="stats"><div><b>${fmt(dur)}</b><span>length</span></div><div><b>${cards.length}</b><span>verses mentioned</span></div><div><b>${read}</b><span>of them read aloud</span></div></div>
  ${themes.length?`<h4>What the sermon kept coming back to</h4><div class="themes">${themes.map(t=>`<span>${esc(t[0])} · ${t[1]}</span>`).join('')}</div>`:''}
  ${key.length?`<h4>Key moments</h4>${key.map(k=>`<div class="kp"><small>≈ ${fmt(dur*k.i/Math.max(1,W.length))} in</small>…${esc(k.t)}…</div>`).join('')}`:''}
- <h4>Every verse, in order</h4>${cards.map(c=>`<div class="vl"><b>${esc(c.label)}</b> <span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}${c.status==='ok'?' · read aloud ✓':''}</span><p>${esc(c.text||'')}</p></div>`).join('')||'<p class="meta">None this time.</p>'}
+ <h4>Every verse mentioned, in order</h4>${cards.map(c=>`<div class="vl"><b>${esc(c.label)}</b> <span class="meta">at ${fmt(c.t)}${c.mentions>1?' · said '+c.mentions+'×':''}${c.status==='ok'?' · read aloud ✓':' · mentioned, not read aloud'}</span><p>${esc(c.text||'')}</p></div>`).join('')||'<p class="meta">None this time.</p>'}
  ${bl.length?`<h4>Books used</h4><div class="books">${bl.map(([b,n])=>`<div><span>${esc(b)}</span><i style="width:${n/bmax*100}%"></i><span>${n}</span></div>`).join('')}</div>`:''}
  <h4>Keep it</h4><div class="row"><button id="cpS">Copy summary</button><button id="cpA">Copy for a deeper AI summary</button><button class="main" id="home2">Done</button></div>
  <details><summary>Full transcript (${W.length} words)</summary><p id="trans"></p></details>`;
  $('#trans').textContent=x.text||'(nothing heard)';
  $('#sum').style.display='block';scrollTo(0,0);
- const plain=()=>`Sermon — ${new Date(x.start).toLocaleDateString()}\nLength: ${fmt(dur)}\n${themes.length?'Themes: '+themes.map(t=>t[0]).join(', ')+'\n':''}\nVerses:\n`+cards.map(c=>`• ${c.label} (${fmt(c.t)})${c.text?' — '+c.text:''}`).join('\n');
+ const plain=()=>`Sermon — ${new Date(x.start).toLocaleDateString()}\nLength: ${fmt(dur)}\n${themes.length?'Themes: '+themes.map(t=>t[0]).join(', ')+'\n':''}\nVerses:\n`+cards.map(c=>`• ${c.label} (${fmt(c.t)}, ${c.status==='ok'?'read aloud':'mentioned'})${c.text?' — '+c.text:''}`).join('\n');
  const copy=async s=>{try{await navigator.clipboard.writeText(s);toast('Copied')}catch(e){toast('Couldn’t copy — select the text instead')}};
  $('#cpS').onclick=()=>copy(plain());
  $('#cpA').onclick=()=>copy(`Please summarize this sermon: the main message, 3–5 key points, how each Bible passage was used, and one practical takeaway. The transcript is automatic speech recognition, so expect some errors.\n\nVerses cited: ${cards.map(c=>c.label).join('; ')}\n\nTranscript:\n${x.text}`);
