@@ -315,13 +315,18 @@ let asr,P=null;
 // the book names are given to the model as "earlier text", so it expects them and spells them right
 const BK='Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, Samuel, Kings, Chronicles, Ezra, Nehemiah, Esther, Job, Psalm, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Colossians, Thessalonians, Timothy, Titus, Philemon, Hebrews, James, Peter, Jude, Revelation.';
 self.onmessage=async({data:m})=>{
- if(m.type==='load'){try{asr=await pipeline('automatic-speech-recognition',m.model||'onnx-community/whisper-base.en',{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:p=>self.postMessage({type:'prog',p})});
+ if(m.type==='load'){try{const id=m.model||'onnx-community/whisper-base.en',pc=p=>self.postMessage({type:'prog',p});
+  // the listening half runs much faster on the graphics chip, where the phone has one we can use; otherwise everything runs on the processor
+  if(m.gpu&&self.navigator&&navigator.gpu){try{if(await navigator.gpu.requestAdapter()){asr=await pipeline('automatic-speech-recognition',id,{device:{encoder_model:'webgpu',decoder_model_merged:'wasm'},dtype:{encoder_model:'q4',decoder_model_merged:'q8'},progress_callback:pc});await asr(new Float32Array(16000));self.postMessage({type:'gpu'})}}catch(e){asr=null}}
+  if(!asr)asr=await pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:pc});
   try{const g=asr.model.generation_config,prev=asr.tokenizer.encode('<|startofprev|>',{add_special_tokens:false});if(prev.length===1&&g.decoder_start_token_id!=null&&g.no_timestamps_token_id!=null)P=[prev[0],...asr.tokenizer.encode(' '+BK,{add_special_tokens:false}),g.decoder_start_token_id,g.no_timestamps_token_id]}catch(e){P=null}
   self.postMessage({type:'ready'})}catch(e){self.postMessage({type:'fail',msg:String(e&&e.message||e)})}}
  else if(m.type==='run'){const t0=performance.now();let text='';
   try{if(P){text=(await asr(m.audio,{decoder_input_ids:P,max_new_tokens:Math.min(200,Math.round(16+m.audio.length/2000))})).text||'';const k=text.lastIndexOf('Jude, Revelation.');if(k>=0)text=text.slice(k+17);else if(text.includes('Leviticus, Numbers'))text=''}
    else text=(await asr(m.audio)).text||''}catch(e){P=null;try{text=(await asr(m.audio)).text||''}catch(_){}}
-  self.postMessage({type:'text',text,ms:performance.now()-t0,sec:m.audio.length/16000})}
+  // far too few words for that much speech: the model stopped early, so listen once more without the book list
+  if(m.retry&&P&&text.trim().split(/\s+/).length<m.audio.length/16000*1.2){try{const t2=(await asr(m.audio,{max_new_tokens:Math.min(200,Math.round(16+m.audio.length/2000))})).text||'';if(t2.trim().split(/\s+/).length>text.trim().split(/\s+/).length)text=t2}catch(e){}}
+  self.postMessage({type:'text',text,ms:performance.now()-t0,sec:m.audio.length/16000,peek:m.peek})}
 };`;
 let eng=LS.get('sv.eng')||'ai';
 const AI={w:null,state:'',files:{},frames:[],noise:.002,q:[],busy:false,ctx:null,node:null,stream:null,on:false,onIdle:null,stats:[]};
@@ -331,11 +336,15 @@ function aiLoad(){
  AI.w.onerror=e=>aiFail(e.message||'load');
  AI.w.onmessage=({data:m})=>{
   if(m.type==='prog'){const p=m.p;if(p.file&&p.total)AI.files[p.file]=[p.loaded||0,p.total];aiShow()}
-  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');aiShow();aiNext();if(LS.get('sv.a2ok')||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
+  else if(m.type==='ready'){AI.state='ready';LS.set('sv.aiok','1');LS.del('sv.gputry');if(AI.gpu)LS.set('sv.gpuok','1');aiShow();aiNext();if(LS.get('sv.a2ok')||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
   else if(m.type==='fail')aiFail(m.msg);
-  else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);aiText(m.text);aiNext()}
+  else if(m.type==='gpu')AI.gpu=true;
+  else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);AI.lastMs=m.ms;if(m.peek)aiPeekText(m.text);else aiText(m.text);aiNext()}
  };
- AI.w.postMessage({type:'load'});aiShow();
+ // (if trying the graphics chip ever crashed the page, stick to the processor)
+ // (and its extra files only download after the button is tapped, never by surprise over cellular)
+ const gt=+(LS.get('sv.gputry')||0),gpu=!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
+ AI.w.postMessage({type:'load',gpu});aiShow();
 }
 // ---------- double-check: a bigger, slower model re-listens to every ~20 s in the background ----------
 // The fast model above shows verses within seconds; this one catches the ones it misheard or missed.
@@ -353,9 +362,10 @@ function a2Load(){
   if(m.type==='prog'){const p=m.p;if(p.file&&p.total)A2.files[p.file]=[p.loaded||0,p.total];aiShow()}
   else if(m.type==='ready'){A2.state='ready';LS.set('sv.a2ok','1');LS.del('sv.a2try');aiShow();a2Next()}
   else if(m.type==='fail')off();
+  else if(m.type==='gpu')A2.gpu=true;
   else if(m.type==='text'){A2.busy=false;try{a2Text(m.text,A2.meta)}catch(e){}a2Next();a2Idle()}
  };
- A2.w.postMessage({type:'load',model:'onnx-community/whisper-small.en'});aiShow();
+ A2.w.postMessage({type:'load',model:'onnx-community/whisper-small.en',gpu:!!AI.gpu});aiShow(); // graphics chip only if it already worked for the fast model
 }
 function a2Idle(){if(!A2.busy&&A2.onIdle){const f=A2.onIdle;A2.onIdle=null;f()}}
 function a2Add(a){
@@ -367,10 +377,11 @@ function a2Add(a){
  a2Next();
 }
 function a2Next(flush){
+ // every 20 s of speech (shorter pieces make this model stop early and miss things)
  if(A2.state!=='ready'||A2.busy||!A2.buf.length||(A2.len<320000&&!flush&&!A2.flushing))return;
  const a=new Float32Array(A2.len);let o=0;for(const x of A2.buf){a.set(x,o);o+=x.length}
  A2.meta={t0:A2.t0,t1:now(),w0:A2.w0,sec:A2.len/16000};A2.buf=[];A2.len=0;A2.busy=true;
- A2.w.postMessage({type:'run',audio:a},[a.buffer]);
+ A2.w.postMessage({type:'run',audio:a,retry:1},[a.buffer]);
 }
 function ctxAt(t){let c=null;for(const x of S.ctxLog||[]){if(x.t>t)break;c=x}return c}
 function a2Text(t,meta){
@@ -378,14 +389,16 @@ function a2Text(t,meta){
  if(!t||!S||S.end||!meta||loopy(t))return;
  // far too few words for that much speech: the model skipped most of it, so don't trust what's left
  if(meta.sec&&t.split(' ').length<meta.sec*1.2)return;
- const c0=ctxAt(meta.t0),refs=detect(t,c0&&c0.ctx);
+ const c0=ctxAt(meta.t0+1500),refs=detect(t,c0&&c0.ctx);
  const same=(a,b)=>a.b===b.b&&a.ch===b.ch,ov=(a,b)=>a.vs==null||b.vs==null||(a.vs<=(b.ve||b.vs)&&(a.ve||a.vs)>=b.vs);
  for(const r of refs){
   if(S.cards.some(c=>same(c,r)&&(r.vs==null||(c.vs!=null&&ov(c,r)))))continue; // already showing
   if(r.vs==null&&S.cards.some(c=>same(c,r)||(c.b===r.b&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000)))continue; // a bare chapter that disagrees with what's shown: too unsure to add
   // a card from this same stretch of speech, same book, that the re-listen didn't hear at all: the fast model misheard it
   // (or a different book with the very same chapter:verse: "1 Corinthians 6:16" heard for "1 Timothy 6:16")
-  const bad=r.vs!=null&&S.cards.find(c=>(c.b===r.b||(c.ch===r.ch&&c.vs===r.vs))&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000&&c.mentions===1&&!c.fixed&&!refs.some(q=>same(q,c)&&ov(q,c)));
+  // the card must share the chapter, the verse or some digits ("19:12" for "90:12", "1:6" for "6:18")
+  const dg=c=>String(c.ch)+(c.vs||''),like=c=>(c.ch===r.ch?2:0)+(c.vs!=null&&c.vs===r.vs?2:0)+([...dg(c)].some(d=>dg(r).includes(d))?1:0);
+  const bad=r.vs!=null&&S.cards.filter(c=>(c.b===r.b||(c.ch===r.ch&&c.vs===r.vs))&&c.t>=meta.t0&&c.t<=meta.t1+8000&&c.mentions===1&&!c.fixed&&!refs.some(q=>same(q,c)&&ov(q,c))&&like(c)>0).sort((a,b)=>like(b)-like(a))[0];
   if(bad){
    Object.assign(bad,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:null,verses:null,vw:null,match:[],pct:0,status:'',n:-1,reload:true,dirty:true,fixed:1});
    S.seen.add(r.key);load(bad);toast('Corrected to '+r.label+'.');continue;
@@ -403,7 +416,9 @@ function aiShow(){
  if(AI.state==='ready'){st.textContent='Speech model ready.'+two;dl.hidden=true}
  else if(AI.state==='loading'){st.textContent='Getting the speech model ready… '+aiPct()+'%';dl.hidden=true}
  else if(AI.state==='fail'){st.textContent='The speech model couldn’t load on this device. Using Safari’s speech instead.';dl.hidden=true}
- else{st.textContent=LS.get('sv.a2ok')?'':LS.get('sv.aiok')?'One more download: the double-check model (about 240 MB). Do it at home on Wi‑Fi.':'First time only: download the speech models at home on Wi‑Fi (about 320 MB).';dl.hidden=eng!=='ai'||!!LS.get('sv.a2ok')}
+ else{st.textContent=LS.get('sv.a2ok')?'':LS.get('sv.aiok')?'One more download: the double-check model (about 240 MB). Do it at home on Wi‑Fi.':'First time only: download the speech models at home on Wi‑Fi (about 400 MB).';dl.hidden=eng!=='ai'||!!LS.get('sv.a2ok')}
+ // models already here, but not the faster versions this phone can use
+ if(eng==='ai'&&navigator.gpu&&!LS.get('sv.gpudl')&&LS.get('sv.a2ok')&&AI.state!=='loading'){st.textContent=(AI.state==='ready'?st.textContent+' ':'')+'Optional speed-up (about 80 MB, on Wi‑Fi): verses pop up faster.';dl.hidden=false;dl.textContent='Download speed-up'}else dl.textContent='Download speech models';
  $('#aiopt').hidden=eng!=='ai';
  if(S&&!S.end&&eng==='ai'&&AI.state==='loading'&&!S.committed)$('#heard span').textContent='Getting the speech model ready… '+aiPct()+'%. Keep going: what’s said now is saved and caught up.';
 }
@@ -476,9 +491,30 @@ function aiFrame(f){
  const n=F.length;let tail=0;for(let i=n-1;i>=0&&!F[i].sp;i--)tail++;
  if(tail===n){if(n>30)F.splice(0,n-5);return}
  if(n>=20&&tail>=4){aiCut(n);return} // a pause after 2 s or more: send it now, so verses show up fast
- if(n>=80){let k=n-30;for(let i=n-30;i<n-2;i++)if(F[i].r<F[k].r)k=i;aiCut(k+1)}
+ if(n>=80){let k=n-30;for(let i=n-30;i<n-2;i++)if(F[i].r<F[k].r)k=i;aiCut(k+1);return}
+ aiPeek();
+}
+// while she's still talking, take a quick look at what's been said so far (when the model is free),
+// so a verse shows up before the sentence is over
+function aiPeek(){
+ const F=AI.frames;if(AI.state!=='ready'||AI.busy||AI.q.length||!S||S.paused||!AI.on||window.__noPeek)return;
+ if(F.length-(AI.peekN||0)<10||F.filter(x=>x.sp).length<15)return; // 1.5 s of speech, and 1 s new since the last look
+ AI.peekN=F.length;const a=new Float32Array(F.length*1600);F.forEach((x,i)=>a.set(x.f,i*1600));
+ AI.busy=true;AI.w.postMessage({type:'run',audio:a,peek:1},[a.buffer]);
+}
+function aiPeekText(t){
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();
+ if(!t||!S||S.end||loopy(t))return;
+ const base=S.committed?S.committed.split(/\s+/).length:0,tw=S.tail?prep(S.tail).trim().split(' ').length:0;
+ // the last couple of words may be cut off mid-reference ("John 3:1…"), so leave them for the full result
+ for(const r of detect((S.tail?S.tail+' ':'')+t,S.ctx,{trim:2})){
+  r.at-=tw;if(r.at<2){if(r.bare||S.prevSeen&&S.prevSeen.has(r.key))continue;r.at=2}
+  if(S.seen.has(r.key)||S.cards.some(c=>c.key===r.key))continue;
+  const n=S.cards.length;addCard(r,base+r.at);if(S.cards.length>n)S.cards[S.cards.length-1].pending=1; // confirmed (or dropped) by the full result
+ }
 }
 function aiCut(k){
+ AI.peekN=0;
  const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<4)return;
  const a=new Float32Array(seg.length*1600);seg.forEach((x,i)=>a.set(x.f,i*1600));
  a2Add(a.slice());AI.q.push(a);aiNext();
@@ -498,6 +534,8 @@ function aiText(t){
  t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(/\s+/g,' ').trim();if(loopy(t))return;
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
+ // a card from an early look that two full results didn't confirm was a misheard half-sentence: take it away
+ const before=S.cards.length;S.cards=S.cards.filter(c=>!c.pending||++c.pending<=2);if(S.cards.length<before)render();
 }
 window.__aiFeed=a=>{for(let i=0;i+1600<=a.length;i+=1600)aiFrame(a.slice(i,i+1600));aiCut(AI.frames.length)};window.__ai=AI;window.__aiText=aiText;window.__aiFrame=aiFrame;window.__S=()=>S;window.__a2Text=a2Text;window.__A2=A2; // for testing
 function setEng(v,save){
@@ -511,7 +549,11 @@ function setEng(v,save){
  aiShow();
 }
 document.querySelectorAll('input[name=eng]').forEach(r=>r.onchange=()=>setEng(r.value,true));
-$('#dl').onclick=()=>{A2.want=true;aiLoad();if(AI.state==='ready')a2Load()};
+$('#dl').onclick=()=>{
+ // models already loaded without the speed-up: reload the page once to fetch it
+ if(navigator.gpu&&!LS.get('sv.gpudl')){LS.set('sv.gpudl','1');if(AI.w){LS.set('sv.a2want','1');location.reload();return}}
+ A2.want=true;aiLoad();if(AI.state==='ready')a2Load()};
+if(LS.get('sv.a2want')){LS.del('sv.a2want');A2.want=true}
 setEng(eng);
 function listen(on){ // start/resume or pause with the chosen engine
  if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}}}else{AI.on=false;aiCut(AI.frames.length)}}
@@ -538,7 +580,7 @@ function process(full){
   // "verse 14" may belong to the passage before a passing mention: keep that as a second guess,
   // and the card switches to it if those words get read
   const P=S.ctxPrev;if(r.bare&&r.vs!=null&&!r.alt&&P&&!(P.b===r.b&&P.ch===r.ch)){const a=mkRef(P.b,P.ch,r.vs,r.ve);if(a)r.alt=a}
-  addCard(r,base+r.at);setCtx(r);
+  addCard(r,base+r.at);setCtx(r,eng==='ai'?now()-(AI.lastMs||0):null); // logged at when it was said, not when the model finished
  }
  follow();
 }
@@ -547,7 +589,8 @@ function process(full){
 function addCard(r,sw,quiet){
  // the same passage again, or a verse inside one already shown ("Isaiah 55:6" after "Isaiah 55:6-7"): that card
  let c=S.cards.find(x=>x.key===r.key)||(r.vs!=null&&S.cards.find(x=>x.b===r.b&&x.ch===r.ch&&x.vs!=null&&x.vs<=r.vs&&(x.ve||x.vs)>=(r.ve||r.vs)));
- if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
+ if(c&&c.pending){c.pending=0;c.last=now()} // the full result confirms an early look: same mention, not a new one
+ else if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
  else{
   // a bare chapter just refined into chapter:verse ("Romans 8" ... "28")
   const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&((x.b===r.b&&x.ch===r.ch)||(x.alt&&x.alt.key===r.key))&&now()-x.t<10000&&x.mentions===1);
