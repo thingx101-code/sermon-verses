@@ -571,16 +571,16 @@ function aiLoad(){
   if(m.type==='prog'){const p=m.p;if(p.file&&p.total)AI.files[p.file]=[p.loaded||0,p.total];aiShow()}
   else if(m.type==='ready'){AI.state='ready';AI.ms=!!m.ms;if(m.ms){LS.set(K('sv.msok'),'1');LS.del(K('sv.mstry'));LS.del(K('sv.mswant'))}else LS.set(K('sv.aiok'),'1');LS.del('sv.gputry');if(AI.gpu)LS.set('sv.gpuok','1');LS.del('sv.thtry');if(AI.thr>1)LS.set('sv.throk','1');aiShow();aiNext();if(LS.get(K('sv.a2ok'))||A2.want)a2Load()} // the big one downloads only when asked (not over cellular by surprise)
   else if(m.type==='fail')aiFail(m.msg);
-  else if(m.type==='fb'){console.warn('Moonshine:',m.msg);AI.files={};AI.gpu=false;aiShow()} // using the Whisper model instead
+  else if(m.type==='fb'){console.warn('Moonshine:',m.msg);AI.whyMs=m.msg;AI.files={};AI.gpu=false;aiShow()} // using the Whisper model instead
   else if(m.type==='gpu')AI.gpu=true;
   else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);AI.lastMs=m.ms;if(m.peek)aiPeekText(m.text,AI.peekOff);else{aiWps(m);aiText(m.text)}aiNext()}
   else if(m.type==='part'&&AI.busy){try{aiPeekText(m.text,m.peek?AI.peekOff:null)}catch(e){}} // words so far, while the model is still writing: like an early look
  };
  // (if trying the graphics chip ever crashed the page, stick to the processor)
  // (and its extra files only download after the button is tapped, never by surprise over cellular)
- const gt=+(LS.get('sv.gputry')||0),gpu=!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
+ const safe=!!LS.get('sv.safe'),gt=+(LS.get('sv.gputry')||0),gpu=!safe&&!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
  // several cores (if that ever failed or crashed the page, use one)
- const tt=+(LS.get('sv.thtry')||0);AI.thr=window.crossOriginIsolated&&!LS.get('sv.nothr')&&(tt<2||!!LS.get('sv.throk'))?4:1;if(AI.thr>1&&!LS.get('sv.throk'))LS.set('sv.thtry',String(tt+1));
+ const tt=+(LS.get('sv.thtry')||0);AI.thr=!safe&&window.crossOriginIsolated&&!LS.get('sv.nothr')&&(tt<2||!!LS.get('sv.throk'))?4:1;if(AI.thr>1&&!LS.get('sv.throk'))LS.set('sv.thtry',String(tt+1));
  const ms=msPick();AI.ms=false;if(ms&&!LS.get(K('sv.msok')))LS.set(K('sv.mstry'),String(+(LS.get(K('sv.mstry'))||0)+1)); // (counts tries that crash the page, too)
  AI.w.postMessage({type:'load',gpu,threads:AI.thr,lang:LANG,ms,warm:1,model:LANG==='ko'?'onnx-community/whisper-base':'onnx-community/whisper-base.en'});aiShow();
 }
@@ -668,16 +668,17 @@ function aiShow(){
  const two=A2.state==='ready'?' Double-checking is on.':A2.state==='loading'?' Getting the double-check model ready… '+aiPct(A2.files)+'%':A2.state==='fail'?' (Double-checking is off on this phone.)':'';
  if(AI.state==='ready'){st.textContent='Speech model ready.'+two;dl.hidden=true}
  else if(AI.state==='loading'){st.textContent='Getting the speech model ready… '+aiPct()+'%';dl.hidden=true}
- else if(AI.state==='fail'){st.textContent='The speech model couldn’t load on this device. Using Safari’s speech instead.';dl.hidden=true}
+ else if(AI.state==='fail'){const why=String(AI.why||'').replace(/\s+/g,' ').slice(0,120);st.textContent='The speech model couldn’t load on this phone'+(why?' (“'+why+'”)':'')+'. Using Safari’s speech instead. '+(LS.get('sv.safe')?'Safe mode didn’t help either. Tap Try again to retry.':'Tap Try again to load it in safe mode (slower, but works on more phones).');dl.hidden=!!(S&&!S.end);dl.textContent='Try again'}
  else{const ms=msPick();st.textContent=LS.get(K('sv.a2ok'))?'':aiHave()?'One more download: the '+(LANG==='ko'?'Korean ':'')+'double-check model (about 240 MB). Do it at home on Wi‑Fi.':'First time only: download the '+(LANG==='ko'?'Korean ':'')+'speech models at home on Wi‑Fi (about '+(ms?msMB()+250:400)+' MB).';dl.hidden=eng!=='ai'||!!LS.get(K('sv.a2ok'))}
  // models already here, but not the faster versions this phone can use
- if(msOffer()){st.textContent=(AI.state==='ready'?st.textContent+' ':'')+'New: a faster speech model (about '+msMB()+' MB, on Wi‑Fi): verses pop up sooner.';dl.hidden=false;dl.textContent='Download faster model'}
+ if(AI.state==='fail'){}
+ else if(msOffer()){st.textContent=(AI.state==='ready'?st.textContent+' ':'')+'New: a faster speech model (about '+msMB()+' MB, on Wi‑Fi): verses pop up sooner.';dl.hidden=false;dl.textContent='Download faster model'}
  else if(eng==='ai'&&navigator.gpu&&!LS.get('sv.gpudl')&&LS.get(K('sv.a2ok'))&&AI.state!=='loading'){st.textContent=(AI.state==='ready'?st.textContent+' ':'')+'Optional speed-up (about '+(AI.ms||msPick()?(LANG==='ko'?100:150):80)+' MB, on Wi‑Fi): verses pop up faster.';dl.hidden=false;dl.textContent='Download speed-up'}else dl.textContent='Download speech models';
  $('#aiopt').hidden=eng!=='ai';
  if(S&&!S.end&&eng==='ai'&&AI.state==='loading'&&!S.committed)$('#heard span').textContent='Getting the speech model ready… '+aiPct()+'%. Keep going: what’s said now is saved and caught up.';
 }
 function aiFail(msg){
- console.warn('speech model:',msg);try{AI.w&&AI.w.terminate()}catch(e){}AI.w=null;
+ console.warn('speech model:',msg);AI.why=msg;try{AI.w&&AI.w.terminate()}catch(e){}AI.w=null;
  if(AI.thr>1){LS.set('sv.nothr','1');LS.del('sv.throk');AI.state='';AI.busy=false;aiLoad();return} // several cores didn't work here: try again on one
  AI.state='fail';aiShow();
  if(S&&!S.end&&eng==='ai'){aiStop();eng='sr';toast('Switched to Safari speech.');if(!S.paused)startRec();setLive()}
@@ -820,6 +821,8 @@ function setEng(v,save){
 }
 document.querySelectorAll('input[name=eng]').forEach(r=>r.onchange=()=>setEng(r.value,true));
 $('#dl').onclick=()=>{
+ // after a failed load: try again in safe mode (processor only, one core), with the try counters cleared
+ if(AI.state==='fail'){LS.set('sv.safe','1');LS.del(K('sv.mstry'));LS.del('sv.gputry');LS.del('sv.thtry');try{AI.w&&AI.w.terminate()}catch(e){}Object.assign(AI,{w:null,state:'',files:{},busy:false,why:''});if(eng!=='ai')setEng('ai');aiLoad();aiShow();return}
  // the faster model: swap it in for the Whisper one now if nothing is being heard (otherwise it comes next time)
  if(msOffer()){LS.set(K('sv.mswant'),'1');if(AI.w&&!(S&&!S.end)){try{AI.w.terminate()}catch(e){}Object.assign(AI,{w:null,state:'',files:{},busy:false,q:[],frames:[]})}aiLoad();aiShow();return}
  // models already loaded without the speed-up: reload the page once to fetch it
