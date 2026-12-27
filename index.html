@@ -514,13 +514,13 @@ function qgText(t,final){
 window.__qgText=qgText;window.__QG=QG; // for testing
 
 // ---------- accurate listening: a Whisper speech model running on the phone (audio never leaves it) ----------
-const WCODE=`import*as TJ from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';const{pipeline,env}=TJ;
+const WCODE=`let TJ={},pipeline,env;
 let asr,P=null,L='en',G={},MS=false;
 // the book names are given to the model as "earlier text", so it expects them and spells them right
 const BK={ko:'창세기, 출애굽기, 레위기, 민수기, 신명기, 여호수아, 사사기, 룻기, 사무엘상, 사무엘하, 열왕기상, 열왕기하, 역대상, 역대하, 에스라, 느헤미야, 에스더, 욥기, 시편, 잠언, 전도서, 아가, 이사야, 예레미야, 예레미야애가, 에스겔, 다니엘, 호세아, 요엘, 아모스, 오바댜, 요나, 미가, 나훔, 하박국, 스바냐, 학개, 스가랴, 말라기, 마태복음, 마가복음, 누가복음, 요한복음, 사도행전, 로마서, 고린도전서, 고린도후서, 갈라디아서, 에베소서, 빌립보서, 골로새서, 데살로니가전서, 데살로니가후서, 디모데전서, 디모데후서, 디도서, 빌레몬서, 히브리서, 야고보서, 베드로전서, 베드로후서, 요한일서, 요한이서, 요한삼서, 유다서, 요한계시록.',en:'Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, Samuel, Kings, Chronicles, Ezra, Nehemiah, Esther, Job, Psalm, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Colossians, Thessalonians, Timothy, Titus, Philemon, Hebrews, James, Peter, Jude, Revelation.'};
 const END={en:'Jude, Revelation.',ko:'유다서, 요한계시록.'},MID={en:'Leviticus, Numbers',ko:'마태복음, 마가복음'};
 self.onmessage=async({data:m})=>{
- if(m.type==='load'){try{L=m.lang||'en';G=L==='ko'?{language:'korean',task:'transcribe'}:{};const id=m.model||'onnx-community/whisper-base.en',pc=p=>self.postMessage({type:'prog',p});
+ if(m.type==='load'){try{TJ=await import(m.lib||'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');({pipeline,env}=TJ);L=m.lang||'en';G=L==='ko'?{language:'korean',task:'transcribe'}:{};const id=m.model||'onnx-community/whisper-base.en',pc=p=>self.postMessage({type:'prog',p});
   try{env.backends.onnx.wasm.numThreads=self.crossOriginIsolated&&m.threads||1}catch(e){} // several cores at once, where the page allows it
   // the listening half runs much faster on the graphics chip, where the phone has one we can use; otherwise everything runs on the processor
   const mk=async(id,ge)=>{
@@ -528,12 +528,13 @@ self.onmessage=async({data:m})=>{
    if(!asr)asr=await pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:{encoder_model:'q8',decoder_model_merged:'q8'},progress_callback:pc})};
   // Moonshine first (much faster: it listens to just the audio given, not a padded 30 s), and the Whisper model if it won't load
   // (its small listening half stays full-size on the graphics chip: it's quick enough and loses less)
-  MS=false;if(m.ms){try{await mk(m.ms,'fp32');MS=true}catch(e){asr=null;self.postMessage({type:'fb',msg:String(e&&e.message||e)})}}
+  if(m.v2){env.allowLocalModels=false;try{env.backends.onnx.wasm.numThreads=1}catch(e){}asr=await pipeline('automatic-speech-recognition',L==='ko'?'Xenova/whisper-base':'Xenova/whisper-base.en',{quantized:true,progress_callback:pc})}
+  MS=false;if(m.ms&&!m.v2){try{await mk(m.ms,'fp32');MS=true}catch(e){asr=null;self.postMessage({type:'fb',msg:String(e&&e.message||e)})}}
   if(!asr)await mk(id,'q4');
   // one short practice run before saying ready: the first run is always the slowest (code warming up), so it isn't a real sermon piece
   if(m.warm&&!m.gpu)try{await asr(new Float32Array(16000),MS?{max_new_tokens:4}:{max_new_tokens:4,...G})}catch(e){}
   // (Moonshine takes no earlier text, so the book-name list is for Whisper only)
-  if(!MS)try{const g=asr.model.generation_config,tk=asr.tokenizer,one=x=>{const a=tk.encode(x,{add_special_tokens:false});return a.length===1?a[0]:null},prev=one('<|startofprev|>');
+  if(!MS&&!m.v2)try{const g=asr.model.generation_config,tk=asr.tokenizer,one=x=>{const a=tk.encode(x,{add_special_tokens:false});return a.length===1?a[0]:null},prev=one('<|startofprev|>');
    let body=tk.encode(' '+BK[L],{add_special_tokens:false});if(body.length>180)body=body.slice(-180); // the model only takes so much earlier text: keep the end (the New Testament)
    const head=[g.decoder_start_token_id];if(L!=='en'){const lt=one('<|'+L+'|>'),tt=one('<|transcribe|>');if(lt==null||tt==null)throw 0;head.push(lt,tt)} // which language to write, for the multilingual model
    if(prev!=null&&g.decoder_start_token_id!=null&&g.no_timestamps_token_id!=null)P=[prev,...body,...head,g.no_timestamps_token_id]}catch(e){P=null}
@@ -562,7 +563,7 @@ function aiHave(){return!!(LS.get(K('sv.msok'))||LS.get(K('sv.aiok')))} // a fas
 // new phones get Moonshine; phones that already have the Whisper model keep it until the download button is tapped (no surprise download at church)
 // and if Moonshine failed to load 3 times here, stay with Whisper
 function msPick(){const id=MSID[LANG];if(!id||(+(LS.get(K('sv.mstry'))||0)>=3&&!LS.get(K('sv.msok'))))return'';return LS.get(K('sv.msok'))||LS.get(K('sv.mswant'))||!LS.get(K('sv.aiok'))?id:''}
-function msOffer(){return eng==='ai'&&!AI.ms&&AI.state!=='loading'&&!!LS.get(K('sv.aiok'))&&!LS.get(K('sv.msok'))&&!msPick()&&!!MSID[LANG]&&+(LS.get(K('sv.mstry'))||0)<3}
+function msOffer(){return !LS.get('sv.compat')&&eng==='ai'&&!AI.ms&&AI.state!=='loading'&&!!LS.get(K('sv.aiok'))&&!LS.get(K('sv.msok'))&&!msPick()&&!!MSID[LANG]&&+(LS.get(K('sv.mstry'))||0)<3}
 function aiLoad(){
  if(AI.w)return;AI.state='loading';AI.files={};
  try{AI.w=new Worker(URL.createObjectURL(new Blob([WCODE],{type:'text/javascript'})),{type:'module'})}catch(e){aiFail('worker');return}
@@ -578,17 +579,18 @@ function aiLoad(){
  };
  // (if trying the graphics chip ever crashed the page, stick to the processor)
  // (and its extra files only download after the button is tapped, never by surprise over cellular)
- const safe=!!LS.get('sv.safe'),gt=+(LS.get('sv.gputry')||0),gpu=!safe&&!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
+ const compat=!!LS.get('sv.compat'),safe=compat||!!LS.get('sv.safe'),gt=+(LS.get('sv.gputry')||0),gpu=!safe&&!!navigator.gpu&&!!LS.get('sv.gpudl')&&(gt<2||!!LS.get('sv.gpuok'));if(gpu&&!LS.get('sv.gpuok'))LS.set('sv.gputry',String(gt+1));
  // several cores (if that ever failed or crashed the page, use one)
  const tt=+(LS.get('sv.thtry')||0);AI.thr=!safe&&window.crossOriginIsolated&&!LS.get('sv.nothr')&&(tt<2||!!LS.get('sv.throk'))?4:1;if(AI.thr>1&&!LS.get('sv.throk'))LS.set('sv.thtry',String(tt+1));
- const ms=msPick();AI.ms=false;if(ms&&!LS.get(K('sv.msok')))LS.set(K('sv.mstry'),String(+(LS.get(K('sv.mstry'))||0)+1)); // (counts tries that crash the page, too)
- AI.w.postMessage({type:'load',gpu,threads:AI.thr,lang:LANG,ms,warm:1,model:LANG==='ko'?'onnx-community/whisper-base':'onnx-community/whisper-base.en'});aiShow();
+ const ms=compat?'':msPick();AI.ms=false;if(ms&&!LS.get(K('sv.msok')))LS.set(K('sv.mstry'),String(+(LS.get(K('sv.mstry'))||0)+1)); // (counts tries that crash the page, too)
+ AI.w.postMessage({type:'load',gpu,threads:AI.thr,lang:LANG,ms,warm:1,v2:compat,lib:compat?'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2':'',model:LANG==='ko'?'onnx-community/whisper-base':'onnx-community/whisper-base.en'});aiShow();
 }
 // ---------- double-check: a bigger, slower model re-listens to every ~20 s in the background ----------
 // The fast model above shows verses within seconds; this one catches the ones it misheard or missed.
 const A2={w:null,state:'',busy:false,buf:[],len:0,t0:0,w0:0,files:{},meta:null,onIdle:null};
 function a2Load(){
  if(A2.w||A2.state==='fail')return;
+ if(LS.get('sv.compat')){A2.state='fail';aiShow();return} // (compatibility mode: no double-check, it needs the newer library)
  // if loading it ever crashed the page (too little memory), don't try again
  const tries=+(LS.get(K('sv.a2try'))||0);if(tries>=2&&!LS.get(K('sv.a2ok'))){A2.state='fail';aiShow();return}
  if(!LS.get(K('sv.a2ok')))LS.set(K('sv.a2try'),String(tries+1));
@@ -668,7 +670,7 @@ function aiShow(){
  const two=A2.state==='ready'?' Double-checking is on.':A2.state==='loading'?' Getting the double-check model ready… '+aiPct(A2.files)+'%':A2.state==='fail'?' (Double-checking is off on this phone.)':'';
  if(AI.state==='ready'){st.textContent='Speech model ready.'+two;dl.hidden=true}
  else if(AI.state==='loading'){st.textContent='Getting the speech model ready… '+aiPct()+'%';dl.hidden=true}
- else if(AI.state==='fail'){const why=String(AI.why||'').replace(/\s+/g,' ').slice(0,120);st.textContent='The speech model couldn’t load on this phone'+(why?' (“'+why+'”)':'')+'. Using Safari’s speech instead. '+(LS.get('sv.safe')?'Safe mode didn’t help either. Tap Try again to retry.':'Tap Try again to load it in safe mode (slower, but works on more phones).');dl.hidden=!!(S&&!S.end);dl.textContent='Try again'}
+ else if(AI.state==='fail'){const why=String(AI.why||'').replace(/\s+/g,' ').slice(0,120);st.textContent='The speech model couldn’t load on this phone'+(why?' (“'+why+'”)':'')+'. Using Safari’s speech instead. '+(LS.get('sv.compat')?'Compatibility mode didn’t help either. Tap Try again to retry.':'Tap Try again to load it in compatibility mode (slower, but works on more phones).');dl.hidden=!!(S&&!S.end);dl.textContent='Try again'}
  else{const ms=msPick();st.textContent=LS.get(K('sv.a2ok'))?'':aiHave()?'One more download: the '+(LANG==='ko'?'Korean ':'')+'double-check model (about 240 MB). Do it at home on Wi‑Fi.':'First time only: download the '+(LANG==='ko'?'Korean ':'')+'speech models at home on Wi‑Fi (about '+(ms?msMB()+250:400)+' MB).';dl.hidden=eng!=='ai'||!!LS.get(K('sv.a2ok'))}
  // models already here, but not the faster versions this phone can use
  if(AI.state==='fail'){}
@@ -822,7 +824,7 @@ function setEng(v,save){
 document.querySelectorAll('input[name=eng]').forEach(r=>r.onchange=()=>setEng(r.value,true));
 $('#dl').onclick=()=>{
  // after a failed load: try again in safe mode (processor only, one core), with the try counters cleared
- if(AI.state==='fail'){LS.set('sv.safe','1');LS.del(K('sv.mstry'));LS.del('sv.gputry');LS.del('sv.thtry');try{AI.w&&AI.w.terminate()}catch(e){}Object.assign(AI,{w:null,state:'',files:{},busy:false,why:''});if(eng!=='ai')setEng('ai');aiLoad();aiShow();return}
+ if(AI.state==='fail'){const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;LS.set(LS.get('sv.safe')||ios?'sv.compat':'sv.safe','1');LS.set('sv.safe','1');LS.del(K('sv.mstry'));LS.del('sv.gputry');LS.del('sv.thtry');try{AI.w&&AI.w.terminate()}catch(e){}Object.assign(AI,{w:null,state:'',files:{},busy:false,why:''});if(eng!=='ai')setEng('ai');aiLoad();aiShow();return}
  // the faster model: swap it in for the Whisper one now if nothing is being heard (otherwise it comes next time)
  if(msOffer()){LS.set(K('sv.mswant'),'1');if(AI.w&&!(S&&!S.end)){try{AI.w.terminate()}catch(e){}Object.assign(AI,{w:null,state:'',files:{},busy:false,q:[],frames:[]})}aiLoad();aiShow();return}
  // models already loaded without the speed-up: reload the page once to fetch it
