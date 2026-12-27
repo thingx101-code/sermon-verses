@@ -66,6 +66,18 @@ select,input{min-height:44px;border-radius:12px;border:1px solid var(--line);bac
 .acts button,.acts a{min-height:36px;font-size:14px;border-radius:10px;padding:0 12px}
 .acts a{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none;border:1px solid var(--line)}
 .fix{display:flex;gap:8px;margin-top:10px}.fix input{flex:1}
+.pick{margin:12px -6px 6px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:8px 0 12px}
+.pick .ph{display:flex;align-items:center;gap:8px;padding:0 4px 6px 14px;font-weight:600;font-size:16px}
+.pick .ph span{flex:1}.pick .ph small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.pick .x{min-height:44px;min-width:44px;padding:0;border:0;background:none;font-size:18px;color:var(--mute)}
+.alts{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;list-style:none;margin:0;padding:2px 14px 4px;scroll-padding:0 14px;scrollbar-width:none}
+.alts::-webkit-scrollbar{display:none}.alts:focus-visible{outline:3px solid var(--red);outline-offset:-3px;border-radius:12px}
+.alt{flex:0 0 min(80%,320px);scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.alt.cur{border-color:var(--mute)}
+.alt .ah{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.alt b{font:600 20px/1.15 Newsreader,Georgia,serif}
+.alt p{margin:0;font:16px/1.45 Newsreader,Georgia,serif;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.alt button{width:100%;margin-top:auto}
 #dock{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:6}
 #dock .row{max-width:760px;margin:0 auto;flex-wrap:nowrap}
 #typed{flex:1}
@@ -209,6 +221,9 @@ function ko2en(s){
  s=s.replace(/[：]/g,':').replace(/[~∼〜～]/g,'-').replace(/제\s?(?=\d)/g,'');
  s=s.replace(KNUM2,(m,p,w)=>{const n=kn(w);return n?p+n:m});
  for(let i=0;i<3;i++)s=s.replace(KNUM1,(m,a,w,u)=>{const n=w==='구'&&u==='절'?null:kn(w);return n?a+' '+n:m}); // ("3장 구절" is "the verses of chapter 3", not 3:9)
+ // "16절이 아니라 18절", "3장이 아니고 4장": "not … but" is a correction only right after a verse or chapter number
+ // ("그뿐 아니라", "이것뿐만 아니라", "정죄가 아니라 17절" are ordinary speech)
+ s=s.replace(/(\d{1,3}\s?(?:절|장|편)(?:\s?(?:이|가))?)\s?(?:아니라|아니고)(?![\uac00-\ud7a3])/g,'$1 zfix ');
  s=s.replace(KREF,(m,p,b,ch,jang,v1,e1,e2,e3,v2,e4)=>{const v=v1||v2,e=e1||e2||e3||e4,en=koEn(b);
   return put(m,p,v?en+' '+ch+':'+rng(v,e):jang?en+' chapter '+ch:en+' '+ch)});
  s=s.replace(KABB,(m,p,a,ch,v,e)=>put(m,p,koEn(a)+' '+ch+':'+rng(v,e)));
@@ -217,6 +232,9 @@ function ko2en(s){
  s=s.replace(KV,(m,p,v1,e1,e2,e3)=>put(m,p,'verse '+rng(v1,e1||e2||e3)));
  s=s.replace(KC,(m,p,ch)=>put(m,p,'chapter '+ch));
  s=s.replace(KNAME,(m,p,b)=>put(m,p,koEn(b))); // a book named on its own ("다니엘서를 보면… 6장 10절")
+ // putting a reference right ("아니, 1절부터", "죄송, 18절", "다시 1절부터 읽겠습니다"): marked for detect() as zfix / zfrom
+ s=s.replace(/(^|[^\uac00-\ud7a3])(?:아니요|아니오|아니|죄송합니다|죄송해요|죄송)(?![\uac00-\ud7a3])/g,'$1 zfix '); // (not "다시", "again": "다시 1절부터" is a fresh start through 부터 below)
+ s=s.replace(/((?:verse |:)\d{1,3}(?:-\d{1,3})?)\s?(?:에서부터|부터)(?:는|요)?(?![\uac00-\ud7a3])/g,'$1 zfrom ');
  return s.replace(/[\uac00-\ud7a3\u3131-\u318e]+/g,' qq ');
 }
 window.__ko2en=ko2en; // for testing
@@ -237,6 +255,10 @@ function prep(raw){
 const N='(~?)(\\d{1,4})',V=`~?(\\d{1,3})(?!\\d)`,RNG=`(?:(?:\\s*(?:-|\\s(?:through|thru|to|and)\\s)\\s*|\\s+)${V})?`; // "27, 28" (a list said quickly) counts too
 const BOOK_RE=new RegExp(`\\b(${AL})\\s+(chapter\\s+)?${N}(?:\\s*:\\s*${V}|\\s+(?:and\\s+)?(?:verses?|v)\\s+${V}|\\s+${V})?${RNG}`,'g');
 const BARE_RE=new RegExp(`\\b(?:chapter\\s+${V}\\s+(?:and\\s+)?)?verses?\\s+${V}${RNG}`,'g');
+// putting a reference right (see reAnchor): words just before it, or (Korean) "부터" just after it
+const CUE_S=/(?:^|\s)(?:(?:start|starting|begin|beginning|pick|picking)(?:\s+(?:reading|again|over|up|off|back|it))*\s+(?:from|at|with|in)|(?:read|reading)(?:\s+(?:it|again))*\s+from|(?:back(?:\s+up)?|go(?:ing)?\s+back|come\s+back|coming\s+back|rewind)(?:\s+a\s+(?:bit|little|few|couple)(?:\s+of)?(?:\s+verses)?)?\s+(?:to|at))(?:\s+the)?\s*$/;
+const CUE_F=/(?:^|\s)(?:actually|i\s+mean|i\s+meant|sorry|rather|correction|oops|my\s+mistake|make\s+that|no|zfix(?:\s+and)?)(?:\s+(?:no|its|thats|it\s+is|that\s+is|i\s+mean|actually|zfix|lets\s+go\s+to|go\s+to|turn\s+to))*\s*$/;
+const CUE_N=/\b(?:start|starting|begin|beginning|back\s+up|go\s+back|going\s+back)(?:\s+(?:reading|again|over|it))*\s+(?:from|at|to)\s+(?:the\s+)?(~?(\d{1,3}))(?!\d)(?!\s*:)(?!\s+[a-z]\b)(?!\s+(?:samuel|kings?|chronicles|corinthians|thessalonians|timothy|peter|john|of|thing|things|time|times|day|days|point|more|another|other|person|people|man|way|place|side|hand|second|minute|minutes|moment|last|example|word|words|question|reason|thought|thousand|hundred|percent|year|years|o\s+clock|chapter|verse|verses)\b)/g;
 const CH_RE=new RegExp(`\\bchapter\\s+${V}`,'g');
 const REV_RE=new RegExp(`\\b(?:chapter\\s+)?~?(\\d{1,3})\\s+(?:and\\s+)?verses?\\s+${V}${RNG}\\s+of\\s+(?:the\\s+)?(?:book\\s+of\\s+)?(${AL})\\b`,'g'); // "105 verse 1 of Psalms"
 const REV2_RE=new RegExp(`\\bverses?\\s+${V}${RNG}\\s+of\\s+(?:the\\s+)?(?:book\\s+of\\s+)?(${AL})\\s+(?:chapter\\s+)?~?(\\d{1,3})(?!\\d)`,'g'); // "verse 1 of Psalm 105"
@@ -261,9 +283,19 @@ function mkRef(b,ch,vs,ve){
  const tail=vs!=null?':'+vs+(ve!=null?'-'+ve:''):'';
  return{b,ch,vs,ve,key:b.name+' '+ch+tail,label:b.name+' '+ch+(vs!=null?':'+vs+(ve!=null?'–'+ve:''):''),api:b.name+' '+ch+tail};
 }
+// the ways a run-together number can be read in a book ("123": chapter 123, 1:23, 12:3), for the "Which one?" chooser on a card
+function splits(b,s){
+ const out=[];if(b.ch===1)return out;
+ if(+s<=b.ch)out.push(mkRef(b,+s,null,null));
+ for(let k=1;k<s.length;k++){if(s[k]==='0')continue;const c=+s.slice(0,k),v=+s.slice(k);if(c>=1&&c<=b.ch&&v>=1&&v<=b.vc[c-1]+1)out.push(mkRef(b,c,v,null))}
+ return out.filter(Boolean);
+}
+// a reference's other possible readings (the first guess r.alt, then the rest), short and without repeats
+// (not the other book when its numbers had to be read differently: "Samuel 17 45" is no 2 Samuel 17:4-5)
+const altsOf=r=>{const a=[r.alt,...(r.alts||[])].filter(x=>x&&x.key!==r.key&&!(x===r.alt&&x.b!==r.b&&(x.ch!==r.ch||x.vs!==r.vs||x.ve!=r.ve))),o=a.filter((x,i)=>a.findIndex(y=>y.key===x.key)===i).slice(0,4).map(refOf);return o.length?o:null};
 // finds references in text. ctx = {b,ch} last book/chapter for "verse 18" follow-ups
 function detect(raw,ctx,opts={}){
- let t=prep(raw);
+ let t=prep(raw);const t0=t; // (t0: before the last words are trimmed off; the words after a reference, for "1절부터")
  if(opts.trim){const w=t.trim().split(' ');t=' '+w.slice(0,Math.max(0,w.length-opts.trim)).join(' ')+' '}
  const found=[],spans=[];let m;
  BOOK_RE.lastIndex=0;
@@ -287,6 +319,11 @@ function detect(raw,ctx,opts={}){
   // "Genesis 27" may really be "Genesis 2:7" run together: keep that as a second guess
   if(r.vs==null&&!m[2]&&!m[3]&&m[4].length>1){const s=m[4];for(let k=1;k<s.length&&!r.alt;k++){if(s[k]==='0')continue;const a=mkRef(b,+s.slice(0,k),+s.slice(k));if(a&&a.vs!=null)r.alt=a}}
   if(r.vs==null&&m[8]!=null&&!r.alt){const a=mkRef(b,+m[4],+m[8]);if(a&&a.vs!=null)r.alt=a} // "Genesis 2-7"
+  // every other reading, for the "Which one?" chooser: the other numbered book, and each way digits run together split ("Corinthians 13": 1 or 2 Corinthians 13, or 1:3)
+  {const s=m[4],b2=/^(?:samuel|kings|chronicles|corinthians|thessalonians|timothy|peter)$/.test(m[1])&&BOOKS.find(x=>x.name==='2 '+b.name.slice(2)),al=[];
+   const o=b2&&mkRef(b2,r.ch,r.vs,r.ve);if(o&&o.ch===r.ch&&o.vs===r.vs&&o.ve==r.ve)al.push(o);
+   if(!m[2]&&!m[3]&&vs==null&&m[8]==null&&r.ve==null&&s.length>1&&String(r.ch)+(r.vs!=null?r.vs:'')===s)for(const x of [b,b2])if(x)al.push(...splits(x,s));
+   r.alts=al.filter(Boolean)}
   r.at=t.slice(0,m.index).split(' ').length;
   r.idx=m.index;const k0=found.length;found.push(r);
   // "John 1, 1 to 3, then 14 and 16": more verses of the same chapter right after
@@ -295,6 +332,7 @@ function detect(raw,ctx,opts={}){
     const a=mkRef(b,r.ch,+mm[1],mm[2]?+mm[2]:null);if(!a||a.vs==null||a.vs<=last)break;
     a.at=t.slice(0,end).split(' ').length;a.idx=end;found.push(a);end+=mm[0].length;last=a.ve||a.vs}}
   for(let i=k0;i<found.length;i++)found[i].after=t.slice(end).trim(); // the words heard after it (to tell when it's finished)
+  for(let i=k0;i<found.length;i++)found[i].e=end;
   spans.push([m.index,end]);BOOK_RE.lastIndex=Math.max(BOOK_RE.lastIndex,end);
  }
  // "105, verse 1 of Psalms": the book said last
@@ -303,7 +341,7 @@ function detect(raw,ctx,opts={}){
    if(spans.some(([a,z])=>m.index<z&&m.index+m[0].length>a))continue;
    const rev=RE===REV_RE,b=ALIAS[(rev?m[4]:m[3]).replace(/\s+/g,' ').replace(/^x/,'')];
    const r=rev?mkRef(b,+m[1],+m[2],m[3]!=null?+m[3]:null):mkRef(b,+m[4],+m[1],m[2]!=null?+m[2]:null);if(!r||r.vs==null)continue;
-   r.at=t.slice(0,m.index).split(' ').length;r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
+   r.at=t.slice(0,m.index).split(' ').length;r.idx=m.index;r.e=m.index+m[0].length;found.push(r);spans.push([m.index,m.index+m[0].length]);
   }}
  // a book named on its own ("Daniel, knowing this, chapter 6 verse 10"): the book for a chapter said without one
  const names=[];NAME_RE.lastIndex=0;
@@ -317,7 +355,15 @@ function detect(raw,ctx,opts={}){
   const prev=found.filter(f=>!f.bare&&f.idx<m.index).pop(),c=m[1]?bookFor(m.index):prev?{b:prev.b,ch:prev.ch}:(ctx||opts.ctx);if(!c)continue;
   const r=mkRef(c.b,m[1]?+m[1]:c.ch,+m[2],m[3]!=null?+m[3]:null);
   if(!r||r.vs==null)continue;
-  r.at=t.slice(0,m.index).split(' ').length;r.bare=1;r.idx=m.index;found.push(r);spans.push([m.index,m.index+m[0].length]);
+  r.at=t.slice(0,m.index).split(' ').length;r.bare=1;r.idx=m.index;r.e=m.index+m[0].length;found.push(r);spans.push([m.index,m.index+m[0].length]);
+  if(m[1])r.after=t.slice(m.index+m[0].length).trim(); // "chapter 2 verse 4": complete, so it may show early
+ }
+ // "let's start from one", "back up to 1": a verse number with no "verse", only as a fresh start in the chapter being read (see reAnchor)
+ CUE_N.lastIndex=0;
+ while((m=CUE_N.exec(t0))){ // (in the whole text, so the word after the number is known: "back to one of…" isn't verse 1)
+  const e=m.index+m[0].length,at=e-m[1].length;if(e>t.trimEnd().length||opts.trim&&!t0.slice(e).trim()||spans.some(([a,z])=>at<z&&e>a))continue;
+  const c=bookFor(m.index);if(!c||!c.ch)continue;const r=mkRef(c.b,c.ch,+m[2],null);if(!r||r.vs==null)continue;
+  r.at=t.slice(0,at).split(' ').length;r.bare=1;r.nov=1;r.idx=at;r.e=e;found.push(r);spans.push([at,e]);
  }
  // "chapter 1" on its own: a chapter of the book being talked about
  CH_RE.lastIndex=0;
@@ -328,9 +374,16 @@ function detect(raw,ctx,opts={}){
   r.at=t.slice(0,m.index).split(' ').length;r.bare=1;r.idx=m.index;found.push(r);
  }
  found.sort((a,b)=>a.at-b.at);
+ // the speaker putting a reference right or starting over: 's' = "start from…", "back up to…", "1절부터"; 'f' = "actually", "sorry", "I mean", 아니, 다시
+ for(const r of found){if(r.e==null)continue;
+  const pre=t.slice(Math.max(0,r.idx-100),r.idx).split(' ').slice(1,-1).slice(-8).join(' '),post=t0.slice(r.e,r.e+12);
+  const s=CUE_S.test(pre)||/^\s*zfrom\b/.test(post),fm=pre.match(CUE_F),f=fm?!/\band\s+actually\b/.test(pre.slice(-fm[0].length-5)):s&&/\b(?:actually|sorry|i\s+mean|no|rather|zfix)\b/.test(pre);
+  if(s||f)r.cue=(s?'s':'')+(f?'f':'');
+ }
  return found;
 }
 window.__detect=(s)=>detect(s,null).map(r=>r.label); // for testing
+window.__cue=(s,c)=>detect(s,c&&mkRef(BOOKS.find(b=>b.name===c[0]),c[1])).map(r=>r.label+(r.cue?' ['+r.cue+']':'')+(r.nov?' (no "verse")':'')); // for testing
 // a reference that's clearly finished ("John 3:16 for God so loved…") can show right away, instead of 3 words later:
 // it has a book, chapter and verse, isn't a two-way guess, the word after it doesn't carry it on ("through 18", "and 17"),
 // and the newest word didn't change it (so a verse number still being said, "16절에서 18절", waits).
@@ -341,7 +394,7 @@ function early(raw,ctx,o,pause){
  const all=detect(raw,ctx,o);if(!all.some(r=>r.vs!=null))return out;
  const less=w.length>1?detect(w.slice(0,-1).join(' '),ctx,o).map(r=>r.key):[];
  for(const r of all){
-  if(r.bare||r.vs==null||r.alt||r.after==null)continue;
+  if(r.vs==null||r.alt||r.after==null)continue; // (a bare "verse 4" has no "after": it waits)
   const nx=r.after.split(' ')[0],same=less.includes(r.key);
   if(nx&&MORE.test(nx))continue;
   if(pause?!(!nx||same||/\d\s?절$/.test(last)):!(nx&&same))continue;
@@ -374,42 +427,75 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block
 
 // ---------- speech ----------
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+// Bible book names as hints, where the browser can take them (Chrome's on-device speech, "contextual biasing"; Safari ignores this)
+function srHints(r){
+ try{if(!('phrases' in r)||!window.SpeechRecognitionPhrase||LS.get('sv.nophr'))return;r._phr=1;
+  r.phrases=(LANG==='ko'?KOB.map(x=>x[0]).concat(['장','절']):BOOKS.map(b=>b.name.replace(/^\d /,'')).filter((x,i,a)=>a.indexOf(x)===i).concat(['chapter','verse','verses'])).map(p=>new SpeechRecognitionPhrase(p,3))}catch(e){}}
+// (then the next start goes without them; also for any other refusal right after a start with them, e.g. a language that can't take them)
+const srNoHints=(e,r,t0)=>{if(!e)return;if(e.error==='phrases-not-supported'||r&&r._phr&&Date.now()-t0<1500&&!/^(?:no-speech|aborted|not-allowed|service-not-allowed|audio-capture|network)$/.test(e.error)){LS.set('sv.nophr','1');return true}};
+// errors that mean the microphone can't be had at all now: stop and ask for a tap, instead of trying again and again
+const SR_HARD=/^(?:not-allowed|service-not-allowed)$/;
+// iPhone's speech can go quiet without ever saying it stopped (no result, no error, no end), e.g. after other audio played:
+// after this long with nothing at all, start a fresh one (a restart in a real silence costs nothing)
+const SR_STALL=15000;
 
 function startRec(){
  if(!SR)return;
- rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=LANG==='ko'?'ko-KR':'en-US';
- rec.onresult=e=>{
+ rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang=LANG==='ko'?'ko-KR':'en-US';srHints(rec);
+ rec.onresult=e=>{S.heardAt=Date.now();
   // some iOS versions repeat earlier phrases inside later results: keep the longer one
   const parts=[];
   for(let i=0;i<e.results.length;i++){const t=e.results[i][0].transcript.trim();if(!t)continue;const p=parts[parts.length-1];
    if(p&&t.toLowerCase().startsWith(p.toLowerCase()))parts[parts.length-1]=t;else if(!(p&&p.toLowerCase().endsWith(t.toLowerCase())))parts.push(t)}
-  S.sess=parts.join(' ');S.fails=0;heard(e.results[e.results.length-1].isFinal);
+  S.sess=parts.join(' ');S.fails=0;S.errs=0;S.micBusy=0;heard(e.results[e.results.length-1].isFinal);
  };
- rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){S.paused=true;setLive();toast('Microphone blocked. Allow it in Safari settings, or type below.')}};
+ const me=rec;let fresh=false,err='';
+ rec.onerror=e=>{if(srNoHints(e,me,S.recT||0))fresh=true;else if(!/^(?:no-speech|aborted)$/.test(e.error))err=e.error;
+  if(SR_HARD.test(e.error)&&S&&!S.end){S.paused=true;setLive();toast('Microphone blocked. Allow it in Safari settings, or type below.')}
+  // mic busy for a moment (a call, a Bluetooth switch): keep quietly trying, every few seconds, rather than stopping
+  else if(e.error==='audio-capture'&&S&&!S.end&&!S.micBusy){S.micBusy=1;toast('The microphone is busy (another app may be using it). Still trying…')}};
  rec.onstart=()=>{S.began=Date.now()};
  rec.onend=()=>{
-  commit();if(!S||S.paused||S.end)return;
+  if(rec!==me)return; // (replaced by a fresh one already)
+  commit();if(!S||S.paused||S.end){err='';return}
   // stop a tight restart loop (e.g. mic taken by a call): ask for a tap instead
-  if(Date.now()-(S.began||0)<1500)S.fails=(S.fails||0)+1;
+  // (timed from the start() call: when it fails, onstart never comes)
+  const quick=Date.now()-(S.recT||0)<1500;
+  if(err==='audio-capture'){err='';S.errs=(S.errs||0)+1;S.fails=0;setTimeout(()=>{if(rec===me&&S&&!S.paused&&!S.end){S.recT=Date.now();try{rec.start()}catch(_){}}},Math.min(3000,250*2**Math.min(4,S.errs-1)));return}
+  if(quick)S.fails=(S.fails||0)+1;else S.fails=0;
   if(S.fails>=5){S.paused=true;S.fails=0;setLive();toast('Listening stopped. Tap Resume to continue.');return}
-  setTimeout(()=>{try{rec.start()}catch(e){}},250);
+  // straight back on (every moment it's off, words are lost); after an error, wait a little first (longer each time, up to 2 s)
+  const go=()=>{if(rec!==me||!S||S.paused||S.end)return;S.recT=Date.now();if(fresh){startRec();return}
+   try{rec.start()}catch(e){setTimeout(()=>{if(rec===me&&S&&!S.paused&&!S.end){S.recT=Date.now();try{rec.start()}catch(_){}}},250)}};
+  if(err&&quick){S.errs=(S.errs||0)+1;err='';setTimeout(go,Math.min(2000,100*2**(S.errs-1)))}else{err='';if(!quick)S.errs=0;go()}
  };
- try{rec.start()}catch(e){}
+ S.recT=Date.now();try{rec.start()}catch(e){}
 }
+// a recognizer that went quiet without ending: drop it and start a new one
+function srKick(old){if(!old)return;old.onresult=old.onend=old.onerror=old.onstart=null;try{old.abort()}catch(e){}}
+setInterval(()=>{
+ if(!S||S.end||S.paused||!SR||document.hidden)return;const t=Date.now();
+ if(eng!=='ai'&&rec&&t-Math.max(S.recT||0,S.began||0,S.heardAt||0)>SR_STALL){commit();const old=rec;rec=null;srKick(old);S.recT=t;S.kicks=(S.kicks||0)+1;
+  setTimeout(()=>{if(!rec&&S&&!S.paused&&!S.end&&eng!=='ai')startRec()},300)}
+ // (not while the microphone itself is dead or cut off: a new instant guess wouldn't hear anything either)
+ if(QG.on&&QG.rec&&t-Math.max(QG.t0||0,QG.heard||0)>SR_STALL&&!/^(?:dead|starting|blocked|paused)$/.test(micState())){const old=QG.rec;QG.rec=null;QG.on=false;srKick(old);QG.kicks=(QG.kicks||0)+1;setTimeout(()=>qgStart(true),300)}
+},1000);
 
 // ---------- instant first guess: Safari's own speech, running alongside the speech model ----------
 // It hears a reference in about a second but often gets numbers wrong, so its cards say "checking"
 // until the speech model hears the same verse; a guess the model never confirms is taken away.
 const QG={rec:null,on:false,seen:{},t0:0,fails:0};
 const qgWant=()=>!!SR&&eng==='ai'&&LS.get('sv.qg')!=='0'&&!LS.get('sv.noqg');
-function qgStart(){
+function qgStart(kick){ // kick: started again by the stall check below (not a fresh start of listening)
  if(!qgWant()||QG.on||!S||S.paused||S.end)return;
- const r=new SR();r.continuous=true;r.interimResults=true;r.lang=LANG==='ko'?'ko-KR':'en-US';QG.rec=r;QG.on=true;QG.fails=0;
- r.onresult=e=>{const R=e.results,n=R.length;let t='';for(let i=Math.max(0,n-2);i<n;i++)t+=' '+R[i][0].transcript;qgText(t,R[n-1].isFinal)};
- r.onerror=e=>{if(/not-allowed|audio-capture/.test(e.error))qgStop()};
+ if(!kick)QG.first=Date.now(); // (for the microphone check: when the instant guess first came on)
+ const r=new SR();r.continuous=true;r.interimResults=true;r.lang=LANG==='ko'?'ko-KR':'en-US';QG.rec=r;QG.on=true;QG.fails=0;srHints(r);let fresh=false;
+ r.onresult=e=>{QG.heard=Date.now();const R=e.results,n=R.length;let t='';for(let i=Math.max(0,n-2);i<n;i++)t+=' '+R[i][0].transcript;qgText(t,R[n-1].isFinal)};
+ r.onerror=e=>{if(srNoHints(e,r,QG.t0))fresh=true;if(/not-allowed|audio-capture/.test(e.error))qgStop()};
  r.onstart=()=>{QG.t0=Date.now()};
  r.onend=()=>{if(QG.rec!==r||!QG.on)return;if(Date.now()-QG.t0<1500&&++QG.fails>=5){qgStop();return}
-  setTimeout(()=>{if(QG.rec===r&&QG.on)try{r.start()}catch(e){}},300)};
+  if(fresh){const f=QG.fails;QG.on=false;QG.rec=null;qgStart(true);QG.fails=f;return} // (without the word hints this browser refused)
+  QG.t0=Date.now();try{r.start()}catch(e){setTimeout(()=>{if(QG.rec===r&&QG.on)try{r.start()}catch(_){}},300)}}; // straight back on
  QG.t0=Date.now();try{r.start()}catch(e){QG.on=false;QG.rec=null}
 }
 function qgStop(){QG.on=false;clearTimeout(QG.idle);const r=QG.rec;QG.rec=null;try{r&&r.abort()}catch(e){}}
@@ -428,7 +514,7 @@ function qgText(t,final){
 window.__qgText=qgText;window.__QG=QG; // for testing
 
 // ---------- accurate listening: a Whisper speech model running on the phone (audio never leaves it) ----------
-const WCODE=`import{pipeline,env}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+const WCODE=`import*as TJ from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';const{pipeline,env}=TJ;
 let asr,P=null,L='en',G={},MS=false;
 // the book names are given to the model as "earlier text", so it expects them and spells them right
 const BK={ko:'창세기, 출애굽기, 레위기, 민수기, 신명기, 여호수아, 사사기, 룻기, 사무엘상, 사무엘하, 열왕기상, 열왕기하, 역대상, 역대하, 에스라, 느헤미야, 에스더, 욥기, 시편, 잠언, 전도서, 아가, 이사야, 예레미야, 예레미야애가, 에스겔, 다니엘, 호세아, 요엘, 아모스, 오바댜, 요나, 미가, 나훔, 하박국, 스바냐, 학개, 스가랴, 말라기, 마태복음, 마가복음, 누가복음, 요한복음, 사도행전, 로마서, 고린도전서, 고린도후서, 갈라디아서, 에베소서, 빌립보서, 골로새서, 데살로니가전서, 데살로니가후서, 디모데전서, 디모데후서, 디도서, 빌레몬서, 히브리서, 야고보서, 베드로전서, 베드로후서, 요한일서, 요한이서, 요한삼서, 유다서, 요한계시록.',en:'Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, Samuel, Kings, Chronicles, Ezra, Nehemiah, Esther, Job, Psalm, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Colossians, Thessalonians, Timothy, Titus, Philemon, Hebrews, James, Peter, Jude, Revelation.'};
@@ -444,6 +530,8 @@ self.onmessage=async({data:m})=>{
   // (its small listening half stays full-size on the graphics chip: it's quick enough and loses less)
   MS=false;if(m.ms){try{await mk(m.ms,'fp32');MS=true}catch(e){asr=null;self.postMessage({type:'fb',msg:String(e&&e.message||e)})}}
   if(!asr)await mk(id,'q4');
+  // one short practice run before saying ready: the first run is always the slowest (code warming up), so it isn't a real sermon piece
+  if(m.warm&&!m.gpu)try{await asr(new Float32Array(16000),MS?{max_new_tokens:4}:{max_new_tokens:4,...G})}catch(e){}
   // (Moonshine takes no earlier text, so the book-name list is for Whisper only)
   if(!MS)try{const g=asr.model.generation_config,tk=asr.tokenizer,one=x=>{const a=tk.encode(x,{add_special_tokens:false});return a.length===1?a[0]:null},prev=one('<|startofprev|>');
    let body=tk.encode(' '+BK[L],{add_special_tokens:false});if(body.length>180)body=body.slice(-180); // the model only takes so much earlier text: keep the end (the New Testament)
@@ -453,7 +541,11 @@ self.onmessage=async({data:m})=>{
  else if(m.type==='run'){const t0=performance.now();let text='';
   const mx=Math.min(200,Math.round(16+m.audio.length/(L==='ko'?1000:2000))),wr=L==='ko'?.5:1.2; // Korean takes more pieces per second, and fewer (longer) words
   // Moonshine: up to 6 pieces a second of speech in English, 13 in Korean (its own advice, so it can't run on repeating), and the Korean one holds 194 at most
-  if(MS){const s=m.audio.length/16000;try{text=(await asr(m.audio,{max_new_tokens:Math.min(L==='ko'?190:500,Math.ceil(4+s*(L==='ko'?13:6)))})).text||''}catch(e){}}
+  // (and the words are passed on as they're written, word by word, so a verse can show before the whole piece is done)
+  if(MS){const s=m.audio.length/16000;let so='',st=null;
+   try{if(m.part&&TJ.TextStreamer)st=new TJ.TextStreamer(asr.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:x=>{so+=x;if(/\\S/.test(x))self.postMessage({type:'part',text:so,peek:m.peek})}})}catch(e){st=null}
+   const o={max_new_tokens:Math.min(L==='ko'?190:500,Math.ceil(4+s*(L==='ko'?13:6)))};if(st)o.streamer=st;
+   try{text=(await asr(m.audio,o)).text||''}catch(e){if(st)try{delete o.streamer;text=(await asr(m.audio,o)).text||''}catch(_){}}}
   else try{if(P){text=(await asr(m.audio,{decoder_input_ids:P,max_new_tokens:mx})).text||'';const k=text.lastIndexOf(END[L]);if(k>=0)text=text.slice(k+END[L].length);else if(text.includes(MID[L]))text=''}
    else text=(await asr(m.audio,{...G})).text||''}catch(e){P=null;try{text=(await asr(m.audio,{...G})).text||''}catch(_){}}
   // far too few words for that much speech: the model stopped early, so listen once more without the book list
@@ -481,7 +573,8 @@ function aiLoad(){
   else if(m.type==='fail')aiFail(m.msg);
   else if(m.type==='fb'){console.warn('Moonshine:',m.msg);AI.files={};AI.gpu=false;aiShow()} // using the Whisper model instead
   else if(m.type==='gpu')AI.gpu=true;
-  else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);AI.lastMs=m.ms;if(m.peek)aiPeekText(m.text);else aiText(m.text);aiNext()}
+  else if(m.type==='text'){AI.busy=false;AI.stats.push([m.sec,m.ms]);AI.lastMs=m.ms;if(m.peek)aiPeekText(m.text,AI.peekOff);else{aiWps(m);aiText(m.text)}aiNext()}
+  else if(m.type==='part'&&AI.busy){try{aiPeekText(m.text,m.peek?AI.peekOff:null)}catch(e){}} // words so far, while the model is still writing: like an early look
  };
  // (if trying the graphics chip ever crashed the page, stick to the processor)
  // (and its extra files only download after the button is tapped, never by surprise over cellular)
@@ -489,7 +582,7 @@ function aiLoad(){
  // several cores (if that ever failed or crashed the page, use one)
  const tt=+(LS.get('sv.thtry')||0);AI.thr=window.crossOriginIsolated&&!LS.get('sv.nothr')&&(tt<2||!!LS.get('sv.throk'))?4:1;if(AI.thr>1&&!LS.get('sv.throk'))LS.set('sv.thtry',String(tt+1));
  const ms=msPick();AI.ms=false;if(ms&&!LS.get(K('sv.msok')))LS.set(K('sv.mstry'),String(+(LS.get(K('sv.mstry'))||0)+1)); // (counts tries that crash the page, too)
- AI.w.postMessage({type:'load',gpu,threads:AI.thr,lang:LANG,ms,model:LANG==='ko'?'onnx-community/whisper-base':'onnx-community/whisper-base.en'});aiShow();
+ AI.w.postMessage({type:'load',gpu,threads:AI.thr,lang:LANG,ms,warm:1,model:LANG==='ko'?'onnx-community/whisper-base':'onnx-community/whisper-base.en'});aiShow();
 }
 // ---------- double-check: a bigger, slower model re-listens to every ~20 s in the background ----------
 // The fast model above shows verses within seconds; this one catches the ones it misheard or missed.
@@ -539,20 +632,34 @@ function a2Text(t,meta){
  const same=(a,b)=>a.b===b.b&&a.ch===b.ch,ov=(a,b)=>a.vs==null||b.vs==null||(a.vs<=(b.ve||b.vs)&&(a.ve||a.vs)>=b.vs);
  for(const r of refs){
   if(S.cards.some(c=>same(c,r)&&(r.vs==null||(c.vs!=null&&ov(c,r)))))continue; // already showing
+  // a reference the speaker took back ("Romans 8:18, sorry, 8:28") after this stretch began: the re-listen heard the first one, not a new mention
+  if(!r.cue&&S.drop&&S.drop[r.key]!=null&&S.drop[r.key]>=meta.t0-3000&&now()-S.drop[r.key]<120000)continue;
   if(r.vs==null&&S.cards.some(c=>same(c,r)||(c.b===r.b&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000)))continue; // a bare chapter that disagrees with what's shown: too unsure to add
   // a card from this same stretch of speech, same book, that the re-listen didn't hear at all: the fast model misheard it
   // (or a different book with the very same chapter:verse: "1 Corinthians 6:16" heard for "1 Timothy 6:16")
   // the card must share the chapter, the verse or some digits ("19:12" for "90:12", "1:6" for "6:18")
   const dg=c=>String(c.ch)+(c.vs||''),like=c=>(c.ch===r.ch?2:0)+(c.vs!=null&&c.vs===r.vs?2:0)+([...dg(c)].some(d=>dg(r).includes(d))?1:0);
-  const bad=r.vs!=null&&S.cards.filter(c=>(c.b===r.b||(c.ch===r.ch&&c.vs===r.vs))&&c.t>=meta.t0&&c.t<=meta.t1+8000&&c.mentions===1&&!c.fixed&&!c.quoted&&!refs.some(q=>same(q,c)&&ov(q,c))&&like(c)>0).sort((a,b)=>like(b)-like(a))[0];
+  const bad=!r.cue&&r.vs!=null&&S.cards.filter(c=>(c.b===r.b||(c.ch===r.ch&&c.vs===r.vs))&&c.t>=meta.t0&&c.t<=meta.t1+8000&&c.mentions===1&&!c.fixed&&!c.cued&&!c.picked&&!c.quoted&&!refs.some(q=>same(q,c)&&ov(q,c))&&like(c)>0).sort((a,b)=>like(b)-like(a))[0];
+  // a card whose reference was picked by hand from this very choice: the pick stands
+  if(S.cards.some(c=>c.picked&&c.passed&&c.passed.includes(r.key)&&c.t>=meta.t0-3000&&c.t<=meta.t1+8000))continue;
   if(bad){
-   Object.assign(bad,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:null,verses:null,vw:null,match:[],pct:0,status:'',n:-1,reload:true,dirty:true,fixed:1});
+   // (what the fast model heard stays one of the choices, in case the re-listen is the one that's wrong)
+   const was=[{...refOf(bad),verses:bad.verses},...(altsOf(r)||[]),...(bad.alts||[])].filter(a=>a.key!==r.key),alts=was.filter((a,i)=>was.findIndex(y=>y.key===a.key)===i).slice(0,4);
+   Object.assign(bad,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alts:alts.length?alts:null,sure:0,verses:null,vw:null,match:[],pct:0,status:'',n:-1,reload:true,dirty:true,fixed:1});
    S.seen.add(r.key);load(bad);toast('Corrected to '+lbl(r)+'.');continue;
   }
   addCard(r,meta.w0);S.seen.add(r.key);
   if(!S.ctxT||S.ctxT<meta.t0)setCtx(r,meta.t0);
  }
  render();
+}
+// a card turned into another reading: the chapter being read is that one now, as if it had been said
+// (when the context came from the card's first reading, that reading was never really said: it's put right in place)
+function swapCtx(o,c){
+ if(!S||c.ch==null)return;
+ if(S.ctx&&S.ctx.b===o.b&&S.ctx.ch===o.ch){S.ctx={b:c.b,ch:c.ch};const L=S.ctxLog||[];for(let i=L.length-1;i>=0;i--)if(L[i].ctx.b===o.b&&L[i].ctx.ch===o.ch){L[i]={t:L[i].t,ctx:S.ctx};break}}
+ else setCtx(c);
+ if(S.ctxPrev&&S.ctxPrev.b===c.b&&S.ctxPrev.ch===c.ch)S.ctxPrev=null;
 }
 function setCtx(r,t){if(!S.ctx||S.ctx.b!==r.b||S.ctx.ch!==r.ch){S.ctxPrev=S.ctx;S.ctx={b:r.b,ch:r.ch};(S.ctxLog=S.ctxLog||[]).push({t:t==null?now():t,ctx:S.ctx});S.ctxT=t==null?now():t}}
 function aiPct(F){F=F||AI.files;let a=0,b=0;for(const k in F){a+=F[k][0];b+=F[k][1]}return b?Math.min(99,Math.round(a/b*100)):0}
@@ -598,12 +705,13 @@ async function aiStart(){
   for(let i=0;i<x.length;i+=8){const a=Math.abs(x[i]);if(a>pk)pk=a}
   AI.cb++;AI.lvl=Math.max(pk,AI.lvl*.8);if(pk>1e-5)AI.soundAt=Date.now();if(pk>.006)AI.loudAt=Date.now();
   if(!AI.on)return;
+  if(AI.qgSoon&&++AI.qgSoon>3){AI.qgSoon=0;setTimeout(qgStart,0)} // the microphone is really running: start the instant guess now, not after a fixed wait
   for(let i=0;i<x.length;i++){sum+=x[i];cnt++;if(++ph>=ratio){ph-=ratio;out[n++]=sum/cnt;sum=cnt=0;if(n===1600){aiFrame(out);out=new Float32Array(1600);n=0}}}
  };
  src.connect(node);node.connect(ctx.destination);AI.src=src;AI.node=node;AI.on=!S.paused;
  AI.cb=0;AI.lvl=0;AI.since=AI.soundAt=AI.loudAt=Date.now();AI.dead=false;AI.starting=false;
  try{await ctx.resume()}catch(e){}
- setTimeout(qgStart,1500); // the instant guess starts once the model's microphone is running
+ AI.qgSoon=1;setTimeout(qgStart,1500); // the instant guess starts once the model's microphone is running (as soon as sound comes in, or after 1.5 s)
 }
 function aiAudioOff(){try{AI.stream&&AI.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{AI.ctx&&AI.ctx.close()}catch(e){}AI.stream=AI.ctx=AI.node=AI.src=null}
 function aiStop(){AI.on=false;qgStop();aiCut(AI.frames.length);aiAudioOff()}
@@ -630,7 +738,7 @@ $('#mic').onclick=()=>{const st=micState();if(st==='dead'||st==='blocked'||st===
 setInterval(()=>{
  const st=micState();
  // the microphone went silent right after Safari's speech started: on this phone they can't share it, so the model wins
- if(st==='dead'&&QG.on&&Date.now()-QG.t0<10000){qgStop();LS.set('sv.noqg','1');qgUI();toast('Instant guesses turned off: on this phone they block the microphone.')}
+ if(st==='dead'&&QG.on&&Date.now()-(QG.first||0)<10000){qgStop();LS.set('sv.noqg','1');qgUI();toast('Instant guesses turned off: on this phone they block the microphone.')}
  if(st==='dead'&&(AI.fixes||0)<2&&!AI.starting){aiRestart()} // try to fix it on its own twice, then ask for a tap
  else if(st==='dead'&&AI.ctx&&AI.ctx.state!=='running')AI.ctx.resume().catch(()=>{});
  micShow();
@@ -650,21 +758,30 @@ function aiFrame(f){
 // so a verse shows up before the sentence is over
 function aiPeek(){
  const F=AI.frames;if(AI.state!=='ready'||AI.busy||AI.q.length||!S||S.paused||!AI.on||window.__noPeek)return;
- if(F.length-(AI.peekN||0)<(AI.ms?6:10)||F.filter(x=>x.sp).length<(AI.ms?12:15))return; // 1.5 s of speech, and 1 s new since the last look (Moonshine: 1.2 s and 0.6 s, as its looks are quick)
- AI.peekN=F.length;const a=new Float32Array(F.length*1600);F.forEach((x,i)=>a.set(x.f,i*1600));
- AI.busy=true;AI.w.postMessage({type:'run',audio:a,peek:1},[a.buffer]);
+ if(F.length-(AI.peekN||0)<(AI.ms?4:10)||F.filter(x=>x.sp).length<(AI.ms?8:15))return; // 1.5 s of speech, and 1 s new since the last look (Moonshine: 0.8 s and 0.4 s, as its looks are quick and only the audio given is heard)
+ // a pause has just begun in a piece long enough to be cut at it: the whole piece goes to the model in a moment, so don't hold the model up with a look now
+ if(AI.ms&&F.length>=20&&!F[F.length-1].sp)return;
+ // a long piece (over 5 s): look at just its last 4 s, so each look stays quick (Moonshine hears only the audio it's given)
+ const W=AI.ms&&F.length>50?40:0,F2=W?F.slice(-W):F;AI.peekOff=W?Math.round((F.length-W)/10*(AI.wps||(LANG==='ko'?1.6:2.5))):null; // (about how many words came before it)
+ AI.peekN=F.length;const a=new Float32Array(F2.length*1600);F2.forEach((x,i)=>a.set(x.f,i*1600));
+ AI.busy=true;AI.w.postMessage({type:'run',audio:a,peek:1,part:1},[a.buffer]);
 }
-function aiPeekText(t){
+function aiPeekText(t,off){ // off: a look at just the end of the piece, about this many words in
  t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();
  if(!t||!S||S.end||loopy(t))return;
- const base=S.committed?S.committed.split(/\s+/).length:0,tw=S.tail?prep(S.tail).trim().split(' ').length:0;
+ const win=off!=null,base=S.committed?S.committed.split(/\s+/).length:0,tw=S.tail&&!win?prep(S.tail).trim().split(' ').length:0;
  // the last couple of words may be cut off mid-reference ("John 3:1…"), so leave them for the full result
- for(const r of detect((S.tail?S.tail+' ':'')+t,S.ctx,{trim:2})){
-  r.at-=tw;if(r.at<2){if(r.bare||S.prevSeen&&S.prevSeen.has(r.key))continue;r.at=2}
+ // (but one that's clearly finished, "John 3:16 for…", needs only the next word: see early())
+ const txt=(S.tail&&!win?S.tail+' ':'')+t,refs=detect(txt,S.ctx,{trim:2});
+ for(const r of early(txt,S.ctx,{}))if(!refs.some(x=>x.key===r.key))refs.push(r);
+ for(const r of refs){
+  if(win){if(r.at<2)continue;r.at+=off} // (the first words of a look at the end may be cut off: earlier looks had them)
+  else{r.at-=tw;if(r.at<2){if(r.bare||S.prevSeen&&S.prevSeen.has(r.key))continue;r.at=2}}
   if(S.seen.has(r.key)||S.cards.some(c=>c.key===r.key))continue;
-  const n=S.cards.length;addCard(r,base+r.at);if(S.cards.length>n)S.cards[S.cards.length-1].pending=1; // confirmed (or dropped) by the full result
+  const n=S.cards.length;addCard(r,base+r.at,false,true);if(S.cards.length>n)S.cards[S.cards.length-1].pending=1; // confirmed (or dropped) by the full result
  }
 }
+const aiWps=m=>{const n=(m.text||'').trim().split(/\s+/).length;if(m.sec>=2&&n>1)AI.wps=Math.min(4,Math.max(1,AI.wps?AI.wps*.7+.3*n/m.sec:n/m.sec))}; // how fast she's talking, in words a second
 function aiCut(k){
  AI.peekN=0;
  const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<4)return;
@@ -675,7 +792,7 @@ function aiNext(){
  if(AI.busy||AI.state!=='ready'||!AI.q.length){if(!AI.busy&&(!AI.q.length||AI.state!=='ready')&&AI.onIdle){const f=AI.onIdle;AI.onIdle=null;f()}return}
  let a=AI.q.shift(); // if the phone fell behind, join waiting pieces (up to 20 s; 14 s for Korean Moonshine, which writes 194 pieces at most)
  while(AI.q.length&&a.length+AI.q[0].length<=(AI.ms&&LANG==='ko'?224000:320000)){const b=AI.q.shift(),c=new Float32Array(a.length+b.length);c.set(a);c.set(b,a.length);a=c}
- AI.busy=true;AI.w.postMessage({type:'run',audio:a},[a.buffer]);
+ AI.busy=true;AI.w.postMessage({type:'run',audio:a,part:1},[a.buffer]);
 }
 // the speech model sometimes gets stuck repeating ("verse 9, verse 9, verse 9…"): that piece can't be trusted at all
 function loopy(t){const w=t.toLowerCase().replace(/[^a-z0-9\uac00-\ud7a3\s]/g,' ').split(/\s+/).filter(Boolean);
@@ -714,8 +831,8 @@ $('#qg').onchange=e=>{const on=e.target.checked;LS.set('sv.qg',on?'1':'0');if(on
 qgUI();
 setEng(eng);
 function listen(on){ // start/resume or pause with the chosen engine
- if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;try{AI.ctx.resume()}catch(e){}setTimeout(qgStart,1000)}}else{AI.on=false;qgStop();aiCut(AI.frames.length)}}
- else{if(on){try{rec?rec.start():startRec()}catch(e){startRec()}}else{try{rec&&rec.stop()}catch(e){}}}
+ if(eng==='ai'){if(on){if(!AI.stream)aiStart();else{AI.on=true;AI.qgSoon=1;try{AI.ctx.resume()}catch(e){}setTimeout(qgStart,1000)}}else{AI.on=false;qgStop();aiCut(AI.frames.length)}}
+ else{if(on){if(S)S.recT=Date.now();try{rec?rec.start():startRec()}catch(e){startRec()}}else{try{rec&&rec.stop()}catch(e){}}}
 }
 function commit(){if(!S||!S.sess)return;process(true);S.committed=(S.committed+' '+S.sess).trim();S.tail=S.sess.trim().split(/\s+/).slice(-5).join(' ');S.prevSeen=S.seen;S.sess='';S.seen=new Set()}
 function heard(final){
@@ -753,27 +870,65 @@ function process(full,pause){
 }
 
 // ---------- cards ----------
-function addCard(r,sw,quiet){
+// peek: from an early look (not the full result), which never confirms a card still being checked
+function addCard(r,sw,quiet,peek){
+ // a reference just taken back ("Romans 8:18, sorry, 8:28"), heard again in a later look at the same words: not a new card
+ if(!r.cue&&S.drop&&now()-(S.drop[r.key]||-1e9)<60000)return;
  // the same passage again, or a verse inside one already shown ("Isaiah 55:6" after "Isaiah 55:6-7"): that card
  let c=S.cards.find(x=>x.key===r.key)||(r.vs!=null&&S.cards.find(x=>x.b===r.b&&x.ch===r.ch&&x.vs!=null&&x.vs<=r.vs&&(x.ve||x.vs)>=(r.ve||r.vs)));
+ // a reading the speaker's card was switched away from by hand ("Samuel 7 12", picked as 2 Samuel 7:12), heard again: that card
+ if(!c&&!r.cue){const pk=S.cards.find(x=>x.picked&&x.passed&&x.passed.includes(r.key));if(pk){if(now()-pk.last<60000)return;c=pk}}
+ // a reference the card grew from a moment ago ("verse 3", then "start from verse 1"), heard again: the same mention
+ if(c&&!c.pending&&c.wid&&c.wid.includes(r.key)&&now()-c.widT<60000)return;
+ // putting right the passage being read; a card for this very verse that's still being checked (an early look) doesn't stand in the way
+ if(r.cue&&r.vs!=null&&(!c||c.pending&&!c.picked)&&reAnchor(r,sw,quiet,c)){if(c){S.cards=S.cards.filter(x=>x!==c);render()}return}
+ if(r.nov)return; // ("start from one" means a verse only when it re-anchors the passage being read)
+ if(c&&c.pending&&peek)return; // (only the full result confirms it)
  if(c&&c.pending){c.pending=0;c.last=now();c.dirty=true} // the full result confirms an early look: same mention, not a new one
  else if(c&&c.quoted&&!c.named&&now()-c.t<60000){c.named=1;c.quoted=0;c.last=now();c.sw=Math.min(c.sw,sw);c.dirty=true} // quoted, then its reference given: one mention
  else if(c){c.mentions++;c.last=now();c.sw=sw;c.done=false;}
  else{
   // a bare chapter just refined into chapter:verse ("Romans 8" ... "28")
-  const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&((x.b===r.b&&x.ch===r.ch)||(x.alt&&x.alt.key===r.key))&&now()-x.t<10000&&x.mentions===1);
+  const i=S.cards.findIndex(x=>x.vs==null&&r.vs!=null&&!x.picked&&((x.b===r.b&&x.ch===r.ch)||(x.alts&&x.alts.some(a=>a.key===r.key)))&&now()-x.t<10000&&x.mentions===1);
   if(i>=0)S.cards.splice(i,1);
   // a card shown early that the next words corrected ("Romans 8:2" -> "8:28", "John 3:16" -> "3:16-18"): this replaces it
-  if(r.vs!=null)S.cards=S.cards.filter(x=>!(x.early&&x.mentions===1&&x.b===r.b&&x.ch===r.ch&&x.vs!=null&&now()-x.t<8000&&Math.abs((x.sw||0)-sw)<=2&&(x.vs===r.vs||String(r.vs).startsWith(String(x.vs)))));
+  if(r.vs!=null)S.cards=S.cards.filter(x=>!(x.early&&!x.picked&&x.mentions===1&&x.b===r.b&&x.ch===r.ch&&x.vs!=null&&now()-x.t<8000&&Math.abs((x.sw||0)-sw)<=2&&(x.vs===r.vs||String(r.vs).startsWith(String(x.vs)))));
   // the model heard a different verse in the same book that Safari just guessed ("John 3:17" for 3:16): the guess was wrong
   if(!QG.adding)S.cards=S.cards.filter(x=>!(x.qg&&x.pending&&x.b===r.b&&now()-x.t<20000));
-  c={id:++S.seq,key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alt:r.alt?refOf(r.alt):null,t:now(),last:now(),mentions:1,sw,verses:null,err:0,match:[],pct:0,status:'',early:r.early?1:0};
+  c={id:++S.seq,key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,alts:altsOf(r),t:now(),last:now(),mentions:1,sw,verses:null,err:0,match:[],pct:0,status:'',early:r.early?1:0};
   S.cards.push(c);load(c);
  }
  S.focus=c.id;render(true);
  if(!quiet&&navigator.vibrate)navigator.vibrate(30);
 }
 const refOf=r=>({key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api});
+// the speaker re-anchors or puts the reference right, about the card being talked about:
+// "John 3:3 … let's start from verse 1" / "1절부터": that card grows to John 3:1–3 (the whole passage now being read);
+// "Romans 8:18, sorry, 8:28" / "16절… 아니, 18절": that card becomes Romans 8:28, instead of showing both.
+// r.cue: 's' start-from wording, 'f' correction words (see detect). Returns true when it changed a card.
+function reAnchor(r,sw,quiet,skip){ // (skip: a card that's not the one being put right)
+ const t=now(),st=r.cue.includes('s'),fx=r.cue.includes('f');
+ const f=S.cards.find(x=>x.id===S.focus&&x!==skip);
+ const c=f&&f.b===r.b&&f.vs!=null&&!(f.quoted&&!f.named)?f:S.cards.filter(x=>x!==skip&&x.b===r.b&&x.ch===r.ch&&x.vs!=null&&!x.quoted).sort((a,b)=>b.last-a.last)[0];
+ if(!c)return false;
+ const a=c.vs,z=c.ve||c.vs,ra=r.vs,rz=r.ve||r.vs;let nr=null,grow=false;
+ if(st&&c.ch===r.ch&&t-c.last<180000&&Math.abs(sw-(c.sw||0))<=400){ // (within a few minutes of speech)
+  if(ra<a&&a-ra<=30)nr=mkRef(c.b,c.ch,ra,Math.max(z,rz)); // back to an earlier verse: from there through what was shown
+  else if(ra>a&&ra<=z+1&&rz>z)nr=mkRef(c.b,c.ch,a,rz); // carrying straight on from it
+  grow=!!nr;
+ }
+ // a correction: only just after the card came up (a few words, half a minute), and before it was read aloud
+ // (a reading picked by hand isn't replaced by a bare "verse 8": only by a reference that names its book)
+ if(!nr&&fx&&!r.nov&&!(c.picked&&r.bare)&&t-c.last<30000&&Math.abs(sw-(c.sw||0))<=25&&c.mentions===1&&!(c.pct>=.5))nr=r;
+ if(!nr)return false;
+ const old=c.key;if(!grow)(S.drop=S.drop||{})[old]=t;
+ Object.assign(c,refOf(nr),{alts:!grow?(altsOf(r)||null):null,picked:grow?c.picked:0,passed:grow?c.passed:null,sure:0,verses:null,vw:null,vv:null,match:[],pct:0,status:'',n:-1,rv:null,child:null,early:grow?0:r.early?1:0,
+  sw,last:t,wid:grow?(c.wid&&t-c.widT<60000?c.wid:[old]).concat(r.key):null,widT:t,reload:true,dirty:true,cued:1}); // (cued: the speaker's own words put it so; a re-listen doesn't undo that)
+ S.seen.add(r.key);S.focus=c.id;load(c);render(true);
+ if(!grow)toast('Corrected to '+lbl(c)+'.');
+ if(!quiet&&navigator.vibrate)navigator.vibrate(30);
+ return true;
+}
 async function apiV(api,tr){
  const r=await Promise.race([fetch('https://bible-api.com/'+encodeURIComponent(api)+'?translation='+tr),new Promise((_,no)=>setTimeout(no,4000))]);
  if(!r.ok)throw 0;const j=await r.json();if(!j.verses||!j.verses.length)throw 0;
@@ -832,15 +987,22 @@ const warm=b=>{if(b)bookGet(trans,b)};
 window.__PRE=PRE;window.__BKF=BKF; // for testing
 addEventListener('load',()=>setTimeout(()=>(window.requestIdleCallback||(f=>f()))(()=>preload(trans),{timeout:1000}),1000));
 async function load(c){
- try{c.verses=await getV(c.api);c.err=0}catch(e){c.verses=null;c.err=1}
- if(c.alt){const a=c.alt;try{a.verses=await getV(a.api);a.vw=null}catch(e){a.verses=null}}
+ // (the card may have become another reference, or the translation changed, while this was loading: then this result is old, and dropped)
+ const api=c.api,tr=trans,cur=()=>c.api===api&&trans===tr;
+ let v=null,err=0;try{v=await getV(api)}catch(e){err=1}
+ if(!cur())return;
+ c.verses=v;c.err=err;
+ const al=c.alts;
+ if(al)await Promise.all(al.map(async a=>{const k=a.api;let x=null;try{x=await getV(k)}catch(e){}if(trans===tr&&a.api===k){a.verses=x;a.vw=null}})); // (each book is already on the phone, so this is quick)
+ if(!cur())return;
  c.vw=null;c.n=-1;c.dirty=true;follow();render();
 }
-// swap a card to its second guess ("Genesis 27" -> "Genesis 2:7")
-function swapAlt(c,auto){
- const a=c.alt;if(!a)return;const old=refOf(c);
- Object.assign(c,refOf(a),{verses:a.verses||null,vw:null,match:[],pct:0,status:'',n:-1,rv:null,alt:auto?null:old});
- c.reload=true;c.dirty=true;if(!c.verses)load(c);else{follow();render()}
+// turn a card into another of its possible readings ("Genesis 27" -> "Genesis 2:7"): picked by hand, or auto when it's clearly what's being read
+function swapAlt(c,a,auto){
+ if(!a||!c.alts)return;const old={...refOf(c),verses:c.verses},rest=c.alts.filter(x=>x!==a);
+ Object.assign(c,refOf(a),{verses:a.verses||null,err:0,vw:null,match:[],pct:0,status:'',n:-1,rv:null,sure:0,alts:auto?null:[old,...rest]});
+ swapCtx(old,c);
+ c.reload=true;c.dirty=true;S.seen.add(c.key);if(!c.verses)load(c);else{follow();render()}
  if(auto)toast('Switched to '+lbl(c)+': that’s what’s being read.');
 }
 const toVW=vs=>vs.flatMap((v,vi)=>v.t.split(' ').map(w=>({w,n:nw(w),vi})));
@@ -867,11 +1029,16 @@ function follow(){
   const win=W.slice(Math.max(0,c.sw-2),c.sw+Math.min(c.vw.length,400)*2+60);
   const m=align(c.vw,win);
   const n=m.filter(Boolean).length,pct=c.vw.length?n/c.vw.length:0;
-  if(c.alt&&c.alt.verses){ // the second guess is clearly what's being read: switch to it
-   const a=c.alt;if(!a.vw)a.vw=toVW(a.verses);
-   const an=align(a.vw,win).filter(Boolean).length;
-   // (a church's own translation words some of it differently, so a third of the words is enough when it's a clear win)
-   const ar=an/a.vw.length;if(an>=6&&(ar>=.5&&an>n*1.5||ar>=.33&&an>=n*3)){swapAlt(c,true);continue}
+  if(c.alts&&!c.picked){ // another possible reading is clearly what's being read: switch to it
+   let best=null,bn=0,top=0;
+   for(const a of c.alts){if(!a.verses)continue;if(!a.vw)a.vw=toVW(a.verses);
+    const an=align(a.vw,win).filter(Boolean).length;
+    // (a church's own translation words some of it differently, so a third of the words is enough when it's a clear win)
+    const ar=an/a.vw.length;if(an>bn&&an>=6&&(ar>=.5&&an>n*1.5||ar>=.33&&an>=n*3)){best=a;bn=an}
+    top=Math.max(top,an)}
+   if(best){swapAlt(c,best,true);continue}
+   // the reading shown is the one being read (8+ words in order, well ahead of every other reading): sure enough for the big screen
+   if(!c.sure&&n>=8&&n>=top*2){c.sure=1;changed=true}
   }
   const spoken=W.length-c.sw;
   let st;
@@ -901,6 +1068,14 @@ function follow(){
  if(changed)render();
 }
 const STATUS={q:'Quoted (no reference said) — wording may differ from this translation.',ok:'Read aloud — matches what’s on screen ✓',no:'Mentioned, not read aloud. It’s still noted in your summary.',part:'Following along…',wait:'Waiting for the reading…'};
+// unsure which reference it was ("Genesis 27" or "2:7", 1 or 2 Samuel, a quote that fits more than one verse): swipe through them and pick
+const firstWords=vs=>{const t=vs.map(v=>v.t).join(' ');return t.length>150?t.slice(0,150).replace(/\s+\S*$/,'')+'…':t};
+function pickHTML(c){
+ if(!c.alts||!c.alts.length||c.picked&&!c.open)return'';
+ const all=[{...refOf(c),verses:c.verses},...c.alts];
+ return `<div class="pick" role="group" aria-label="Which one was it?"><div class="ph"><span>Which one was it?<small>${all.length} possible readings · swipe, then tap one</small></span><button class="x" data-nopick="${c.id}" aria-label="Keep ${esc(lbl(c))} and close">✕</button></div>
+ <ul class="alts" tabindex="0" aria-roledescription="carousel" aria-label="Possible references">${all.map((a,i)=>`<li class="alt${i?'':' cur'}" aria-label="${i+1} of ${all.length}"><div class="ah"><b>${esc(lbl(a))}</b>${i?'':'<span class="tag">Showing</span>'}</div><p>${a.verses?esc(firstWords(a.verses)):c.err&&!i?'Couldn’t load.':'Loading…'}</p><button${i?' class="main"':''} data-pick="${c.id}" data-k="${esc(a.key)}">${i?'Use this':'Keep this'}</button></li>`).join('')}</ul></div>`;
+}
 function cardHTML(c,isNow){
  let body;
  if(c.err)body='<p class="meta">Couldn’t load this passage. Check your connection, or tap Fix to correct the reference.</p>';
@@ -908,9 +1083,9 @@ function cardHTML(c,isNow){
  else{let k=0,last=-1,out='';if(!c.vw)c.vw=toVW(c.verses);for(const x of c.vw){if(x.vi!==last){last=x.vi;const v=c.verses[x.vi];out+=(out?' ':'')+'<sup>'+(v.c!==c.ch?v.c+':':'')+v.v+'</sup>'}out+=(c.match[k]?'<span class="m">'+esc(x.w)+'</span>':esc(x.w))+' ';k++}body='<div class="txt">'+out+'</div>'}
  const pct=Math.round(c.pct*100);
  const yv='https://www.bible.com/bible/'+(isES()?'128/':'111/')+c.b.code+'.'+c.ch+(c.vs!=null?'.'+c.vs+(c.ve!=null?'-'+c.ve:''):'')+(isES()?'.NVI':'.NIV');
- return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(lbl(c))}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.pending&&c.qg?' · checking…':''}${c.quoted?' · quoted':''}${c.mentions>1?' · said '+c.mentions+'×':''}${c.verses&&c.verses.src?' · '+c.verses.src:''}</span></div>${body}
+ return `<article class="card${isNow?' now':''}" id="c${c.id}"><div class="h"><h3>${esc(lbl(c))}</h3>${isNow?'<span class="tag">Now</span>':''}<span class="meta">at ${fmt(c.t)}${c.pending&&c.qg?' · checking…':''}${c.quoted?' · quoted':''}${c.mentions>1?' · said '+c.mentions+'×':''}${c.verses&&c.verses.src?' · '+c.verses.src:''}</span></div>${pickHTML(c)}${body}
  ${c.verses&&LANG!=='ko'?`<div class="bar${c.status==='ok'?' ok':''}"><i style="width:${pct}%"></i></div><p class="st${c.status==='ok'?' ok':''}">${STATUS[c.status]||''}${c.status!=='ok'&&c.rv&&c.rv.length&&c.verses.length>1?' Read so far: verse'+(c.rv.length>1?'s ':' ')+c.rv.join(', ')+'.':''}</p>`:''}
- <div class="acts">${c.alt?`<button class="main" data-alt="${c.id}">Did you mean ${esc(lbl(c.alt))}?</button>`:''}${window.SVP?SVP.btn(c):''}<button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
+ <div class="acts">${c.alts&&c.alts.length&&c.picked&&!c.open?`<button data-reopen="${c.id}">Other readings (${c.alts.length})</button>`:''}${window.SVP?SVP.btn(c):''}<button data-fix="${c.id}">Fix</button><button data-rm="${c.id}">Remove</button><a href="${yv}" target="_blank" rel="noopener">Open in Bible app</a></div></article>`;
 }
 function render(jump){
  if(!S)return;
@@ -919,22 +1094,51 @@ function render(jump){
  $('#chips').innerHTML=list.slice().reverse().map(c=>`<button data-go="${c.id}" class="${c.status==='ok'?'ok':''}">${esc(lbl(c))}</button>`).join('');
  const box=$('#cards');
  const ids=list.map(c=>c.id).join(),nowId=list[0]&&list[0].id;
+ const kept=altKeep();
  if(box.dataset.ids!==ids||box.dataset.now!=String(nowId)){
   box.innerHTML=list.map(c=>cardHTML(c,c.id===nowId)).join('');box.dataset.ids=ids;box.dataset.now=nowId;list.forEach(c=>c.dirty=false);
- }else for(const c of list){if(c.dirty||c.reload){const el=$('#c'+c.id);if(el&&!el.querySelector('.fix'))el.outerHTML=cardHTML(c,c.id===nowId);c.dirty=c.reload=false}}
+ }else for(const c of list){if(c.dirty||c.reload){const el=$('#c'+c.id);if(el&&altBusy(el)){clearTimeout(ALT.h);ALT.h=setTimeout(render,900);continue} // (not while its choices are being swiped)
+  if(el&&!el.querySelector('.fix'))el.outerHTML=cardHTML(c,c.id===nowId);c.dirty=c.reload=false}}
+ altBack(kept);
  if(jump&&S.focus){const el=$('#c'+S.focus);if(el){el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
  if(window.SVP)SVP.tick(); // big screen (presenter.js)
 }
+// the "Which one?" choices: where each row was swiped to (and what had focus) survives the card being redrawn
+const ALT={t:0,touch:0,h:0};
+const altBusy=el=>ALT.touch&&el.contains(ALT.touch)||Date.now()-ALT.t<700&&el.contains(ALT.el);
+function altKeep(){const k={};document.querySelectorAll('#cards .alts').forEach(u=>{const id=u.closest('.card').id;k[id]=u.scrollLeft});const f=document.activeElement;
+ if(f&&f.closest&&f.closest('#cards .pick'))k._f=[f.closest('.card').id,f.dataset.k||'',f.dataset.nopick?'x':''];return k}
+function altBack(k){for(const id in k){if(id==='_f')continue;const u=document.querySelector('#'+id+' .alts');if(u&&u.scrollLeft!==k[id]){u._q=1;u.scrollLeft=k[id]}}
+ if(k._f&&!document.activeElement.closest?.('#cards .pick')){const[id,key,x]=k._f,el=document.getElementById(id);const b=el&&(x?el.querySelector('[data-nopick]'):[...el.querySelectorAll('[data-pick]')].find(b=>b.dataset.k===key));if(b)b.focus({preventScroll:true})}}
+$('#cards').addEventListener('scroll',e=>{const u=e.target;if(u.classList&&u.classList.contains('alts')){if(u._q){u._q=0;return}ALT.t=Date.now();ALT.el=u}},true); // (not the scroll put back after a redraw)
+$('#cards').addEventListener('touchstart',e=>{const u=e.target.closest&&e.target.closest('.alts');if(u)ALT.touch=u},{passive:true});
+addEventListener('touchend',()=>{if(ALT.touch){ALT.el=ALT.touch;ALT.t=Date.now();ALT.touch=0}},{passive:true});addEventListener('touchcancel',()=>{ALT.touch=0},{passive:true});
+// a choice made by hand: the card becomes that reference, and nothing automatic changes it after that
+function pickAlt(c,key){
+ c.passed=[...new Set([...(c.passed||[]),c.key,...(c.alts||[]).map(a=>a.key)])];
+ const a=c.alts&&c.alts.find(x=>x.key===key);c.picked=1;c.open=0;c.dirty=true;S.focus=c.id;ALT.t=0;ALT.touch=0;
+ c.pending=0; // (a guess still being checked, or an early look: picking it confirms it, so it isn't taken away)
+ if(a)swapAlt(c,a,false);else render();
+ const el=$('#c'+c.id),f=el&&el.querySelector('[data-reopen]');if(f&&document.activeElement===document.body)f.focus({preventScroll:true});
+}
+// arrow keys move between the choices
+$('#cards').addEventListener('keydown',e=>{
+ if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'||!e.target.closest)return;const u=e.target.closest('.alts');if(!u)return;
+ const bs=[...u.querySelectorAll('[data-pick]')],i=Math.max(0,bs.indexOf(e.target)),j=Math.max(0,Math.min(bs.length-1,i+(e.key==='ArrowRight'?1:-1)));
+ e.preventDefault();const li=bs[j].closest('li');u.scrollTo({left:li.offsetLeft-u.firstElementChild.offsetLeft,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});bs[j].focus({preventScroll:true});
+});
 $('#cards').addEventListener('click',e=>{
  const t=e.target;
- if(t.dataset.alt){const c=S.cards.find(c=>c.id==t.dataset.alt);if(c)swapAlt(c,false)}
+ if(t.dataset.pick){const c=S.cards.find(c=>c.id==t.dataset.pick);if(c)pickAlt(c,t.dataset.k)}
+ if(t.dataset.nopick){const c=S.cards.find(c=>c.id==t.dataset.nopick);if(c)pickAlt(c,c.key)} // closing it keeps the reading shown
+ if(t.dataset.reopen){const c=S.cards.find(c=>c.id==t.dataset.reopen);if(c){c.open=1;c.dirty=true;render();const b=$('#c'+c.id+' [data-pick]');if(b)b.focus({preventScroll:true})}}
  if(t.dataset.rm){S.cards=S.cards.filter(c=>c.id!=t.dataset.rm);render()}
  if(t.dataset.fix){
   const c=S.cards.find(c=>c.id==t.dataset.fix),el=$('#c'+c.id);if(el.querySelector('.fix'))return;
   const f=document.createElement('form');f.className='fix';f.innerHTML='<input aria-label="Correct reference"><button class="main">Go</button>';
   el.appendChild(f);const inp=f.querySelector('input');inp.value=c.label.replace('–','-');inp.focus();
   f.onsubmit=ev=>{ev.preventDefault();const r=detect(inp.value,S.ctx)[0];if(!r){toast('Didn’t recognize that — try like “Romans 8:28”');return}
-   Object.assign(c,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,verses:null,vw:null,match:[],pct:0,status:'',n:0});f.remove();c.reload=true;load(c);render()}
+   Object.assign(c,{key:r.key,b:r.b,ch:r.ch,vs:r.vs,ve:r.ve,label:r.label,api:r.api,verses:null,vw:null,match:[],pct:0,status:'',n:0,alts:null,picked:1});f.remove();c.reload=true;load(c);render()}
  }
 });
 $('#chips').addEventListener('click',e=>{const id=e.target.dataset.go;if(id){S.focus=+id;render(true)}});
@@ -1092,11 +1296,13 @@ function quoteCheck(full){
    return;
   }
   const r=mkRef(b,ch,vs,ve);if(!r)return;
+  // other verses the same words fit almost as well (Matthew 20:28 or Mark 10:45, Deuteronomy 6:5 or Matthew 22:37): choices on the card, best first
+  r.alts=m.filter(x=>x!==q&&(x.v<a||x.v>z)&&x.s>=q.s*.8&&x.at<=q.end&&x.end>=q.at).map(x=>mkRef(BOOKS[QT.vb[x.v]],QT.vch[x.v],QT.vv[x.v],null)).filter(x=>x&&!S.cards.some(c=>c.key===x.key));
   addCard(r,lo);const c=S.cards.find(x=>x.key===r.key);if(c){c.quoted=1;c.dirty=true;render()}
   return;
  }
 }
-window.__qtMatch=t=>qtMatch(t).map(x=>BOOKS[QT.vb[x.v]].name+' '+QT.vch[x.v]+':'+QT.vv[x.v]);window.__QT=QT;window.__qtLoad=qtLoad;window.__qtWords=qtWords;window.__qtHash=qtHash; // for testing
+window.__qtMatch=t=>qtMatch(t).map(x=>BOOKS[QT.vb[x.v]].name+' '+QT.vch[x.v]+':'+QT.vv[x.v]);window.__qtScores=t=>qtMatch(t).map(x=>[BOOKS[QT.vb[x.v]].name+' '+QT.vch[x.v]+':'+QT.vv[x.v],x.s,+x.r.toFixed(2),x.at,x.end]);window.__QT=QT;window.__qtLoad=qtLoad;window.__qtWords=qtWords;window.__qtHash=qtHash; // for testing
 
 // ---------- saving ----------
 function pack(){return{id:S.id,lang:LANG,start:S.start,end:S.end||Date.now(),text:allText(),cards:S.cards.map(c=>({label:lbl(c),key:c.key,t:c.t,mentions:c.mentions,status:c.status,pct:c.pct,text:c.verses?c.verses.map(v=>v.t).join(' '):''}))}}

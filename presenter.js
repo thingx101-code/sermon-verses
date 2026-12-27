@@ -10,7 +10,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const BC='BroadcastChannel'in window?new BroadcastChannel('sv-screen'):null;
 const P={open:false,used:false,auto:LS.get('sv.scr.mode')!=='pick',theme:LS.get('sv.scr.theme')==='light'?'light':'dark',
- cur:null,page:0,pages:1,ranges:null,blank:false,lastNow:null,sid:null,item:null,remote:0,sent:'',rvKey:'',stale:new WeakSet(),hideT:0,wake:null};
+ cur:null,page:0,pages:1,ranges:null,blank:false,lastNow:null,had:new Set(),sid:null,item:null,remote:0,sent:'',rvKey:'',stale:new WeakSet(),hideT:0,wake:null};
 const TV='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
 
 document.head.insertAdjacentHTML('beforeend',`<style id="svp-css">
@@ -59,8 +59,12 @@ const sorted=()=>{const S=SV.S();return S?[...S.cards].sort((a,b)=>a.t-b.t):[]};
 const byId=id=>{const S=SV.S();return S&&S.cards.find(c=>c.id===id)};
 // newest = the "Now" card; guesses still being checked never go on the big screen by themselves
 // a verse shown early (it may be corrected by the next words) or found by quote waits 2.5 s before it goes on the TV
+// a card that could be one of several references ("Which one?") waits until one is picked, or its reading is heard read aloud
+// (one already on the TV stays there if a re-listen makes it unsure later)
+const unsure=c=>c.alts&&c.alts.length&&!c.picked&&!c.sure&&c.status!=='ok'&&!P.had.has(c.id);
 const newest=()=>{const S=SV.S();let n=null,wait=0;if(S){const t=Date.now()-S.start;for(const c of S.cards){if(c.pending)continue;
- const young=(c.early||(c.quoted&&!c.named))?2500-(t-c.t):0;if(young>0){wait=Math.max(wait,young);continue}
+ // (an unsure card waits up to 6 s for a pick or for its words to be heard, then its best guess goes up)
+ const young=unsure(c)?6000-(t-c.t):(c.early||(c.quoted&&!c.named))?2500-(t-c.t):0;if(young>0){wait=Math.max(wait,young);continue}
  if(!n||c.last>n.last)n=c}}
  if(wait&&!P.settleT)P.settleT=setTimeout(()=>{P.settleT=0;tick()},wait+60);return n};
 const ready=c=>c&&c.verses&&c.verses.length&&!P.stale.has(c.verses);
@@ -71,14 +75,16 @@ function state(){return{type:'state',item:P.item,blank:P.blank,page:P.page,theme
 
 function tick(){
  const S=SV.S();
- if(S&&S.id!==P.sid){P.sid=S.id;P.cur=P.lastNow=null;P.item=null;P.page=0;P.rvKey=''}
+ if(S&&S.id!==P.sid){P.sid=S.id;P.had=new Set();P.cur=P.lastNow=null;P.item=null;P.page=0;P.rvKey=''}
  if(S){
   const nw=newest();
+  if(nw)P.had.add(nw.id);
   if(nw&&nw.id!==P.lastNow){P.lastNow=nw.id;if(P.auto||P.cur==null){P.cur=nw.id;P.page=0;P.rvKey=''}}
   let c=P.cur!=null&&byId(P.cur);
   if(!c&&P.cur!=null){P.cur=nw?nw.id:null;P.page=0;c=P.cur!=null&&byId(P.cur);if(!c)P.item=null}
   if(c&&ready(c)){
    const it=itemOf(c);if(!P.item||P.item.id!==it.id){P.pages=1;P.ranges=null}
+   else if(P.item.ref!==it.ref){P.page=0;P.pages=1;P.ranges=null;P.rvKey=''} // the same card now another reference (put right, or another reading picked): from its first page
    P.item=it;
    // a long passage on several pages: in auto mode, turn the page once its last verse has been read aloud
    const rk=(c.rv||[]).join();
