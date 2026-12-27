@@ -554,6 +554,9 @@ self.onmessage=async({data:m})=>{
   self.postMessage({type:'text',text,ms:performance.now()-t0,sec:m.audio.length/16000,peek:m.peek})}
 };`;
 let eng=LS.get('sv.eng')||'ai';
+// the model "hears" these on silence, music or room noise (stock lines it saw a lot while learning): a sentence that is only one of them is dropped
+const ENHALL=/(^|[.!?]\s+)(?:(?:amen|hallelujah|thank you(?: (?:so much|very much|for watching))?|thanks for watching|please subscribe[^.!?]*|god bless(?: you)?|praise the lord|bye(?:[ -]bye)?|you|okay|oh|music)[\s,]*)+(?:[.!?…]+|$)/gi;
+const dropHall=t=>{let o;do{o=t;t=t.replace(ENHALL,'$1').replace(/(^|[.!?]\s+)(?:아멘|할렐루야)\s*(?:[.!?]+\s*|$)/g,'$1').trim()}while(t!==o);return t};
 const KOHALL=/시청해\s?주셔서\s?감사합니다\.?|구독과\s?좋아요[^.!]*[.!]?|MBC\s?뉴스[^.]*\.?|자막\s?제공[^.]*\.?/g;
 const AI={w:null,state:'',files:{},frames:[],noise:.002,q:[],busy:false,ctx:null,node:null,stream:null,on:false,onIdle:null,stats:[]};
 // Moonshine: a faster first-pass model (Whisper stays as the fallback, and for the double-check)
@@ -626,7 +629,7 @@ function a2Next(flush){
 }
 function ctxAt(t){let c=null;for(const x of S.ctxLog||[]){if(x.t>t)break;c=x}return c}
 function a2Text(t,meta){
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();
  if(!t||!S||S.end||!meta||loopy(t))return;
  // far too few words for that much speech: the model skipped most of it, so don't trust what's left
  if(meta.sec&&t.split(' ').length<meta.sec*(LANG==='ko'?.5:1.2))return;
@@ -770,7 +773,7 @@ function aiPeek(){
  AI.busy=true;AI.w.postMessage({type:'run',audio:a,peek:1,part:1},[a.buffer]);
 }
 function aiPeekText(t,off){ // off: a look at just the end of the piece, about this many words in
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();
  if(!t||!S||S.end||loopy(t))return;
  const win=off!=null,base=S.committed?S.committed.split(/\s+/).length:0,tw=S.tail&&!win?prep(S.tail).trim().split(' ').length:0;
  // the last couple of words may be cut off mid-reference ("John 3:1…"), so leave them for the full result
@@ -787,7 +790,7 @@ function aiPeekText(t,off){ // off: a look at just the end of the piece, about t
 const aiWps=m=>{const n=(m.text||'').trim().split(/\s+/).length;if(m.sec>=2&&n>1)AI.wps=Math.min(4,Math.max(1,AI.wps?AI.wps*.7+.3*n/m.sec:n/m.sec))}; // how fast she's talking, in words a second
 function aiCut(k){
  AI.peekN=0;
- const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<4)return;
+ const seg=AI.frames.splice(0,k);if(seg.filter(x=>x.sp).length<5||!seg.some(x=>x.r>Math.max(AI.noise*3,.002)))return; // (hum, a cough, a chair: nothing to hear)
  const a=new Float32Array(seg.length*1600);seg.forEach((x,i)=>a.set(x.f,i*1600));
  a2Add(a.slice());AI.q.push(a);aiNext();
 }
@@ -803,7 +806,7 @@ function loopy(t){const w=t.toLowerCase().replace(/[^a-z0-9\uac00-\ud7a3\s]/g,' 
  for(let n=1;n<=3;n++)for(let i=0;i+n*6<=w.length;i++){let k=1;while(i+n*(k+1)<=w.length&&w.slice(i,i+n).join(' ')===w.slice(i+n*k,i+n*(k+1)).join(' '))k++;if(k>=6)return true}
  return false}
 function aiText(t){
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();if(loopy(t))return;
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();if(loopy(t))return;
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
  // a card from an early look that two full results didn't confirm was a misheard half-sentence: take it away
