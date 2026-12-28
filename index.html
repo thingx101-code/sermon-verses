@@ -534,7 +534,7 @@ self.onmessage=async({data:m})=>{
   // one short practice run before saying ready: the first run is always the slowest (code warming up), so it isn't a real sermon piece
   if(m.warm&&!m.gpu)try{await asr(new Float32Array(16000),MS?{max_new_tokens:4}:{max_new_tokens:4,...G})}catch(e){}
   // (Moonshine takes no earlier text, so the book-name list is for Whisper only)
-  if(!MS&&!m.v2)try{const g=asr.model.generation_config,tk=asr.tokenizer,one=x=>{const a=tk.encode(x,{add_special_tokens:false});return a.length===1?a[0]:null},prev=one('<|startofprev|>');
+  if(!MS&&!m.v2&&m.prompt)try{const g=asr.model.generation_config,tk=asr.tokenizer,one=x=>{const a=tk.encode(x,{add_special_tokens:false});return a.length===1?a[0]:null},prev=one('<|startofprev|>');
    let body=tk.encode(' '+BK[L],{add_special_tokens:false});if(body.length>180)body=body.slice(-180); // the model only takes so much earlier text: keep the end (the New Testament)
    const head=[g.decoder_start_token_id];if(L!=='en'){const lt=one('<|'+L+'|>'),tt=one('<|transcribe|>');if(lt==null||tt==null)throw 0;head.push(lt,tt)} // which language to write, for the multilingual model
    if(prev!=null&&g.decoder_start_token_id!=null&&g.no_timestamps_token_id!=null)P=[prev,...body,...head,g.no_timestamps_token_id]}catch(e){P=null}
@@ -553,7 +553,12 @@ self.onmessage=async({data:m})=>{
   if(m.retry&&P&&text.trim().split(/\s+/).length<m.audio.length/16000*wr){try{const t2=(await asr(m.audio,{max_new_tokens:mx,...G})).text||'';if(t2.trim().split(/\s+/).length>text.trim().split(/\s+/).length)text=t2}catch(e){}}
   self.postMessage({type:'text',text,ms:performance.now()-t0,sec:m.audio.length/16000,peek:m.peek})}
 };`;
-let eng=LS.get('sv.eng')||'ai';
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+let eng=LS.get('sv.eng')||(IOS?'sr':'ai');
+if(IOS&&eng==='ai'&&!LS.get('sv.iosq')){eng='sr';LS.set('sv.eng','sr')}LS.set('sv.iosq','1'); // (once: iPhone users who had the model on go to Quick)
+if(IOS){const l=document.querySelectorAll('input[name=eng]');try{
+ l[0].nextElementSibling.innerHTML='<b>Accurate</b>: a speech model runs inside Safari. On iPhone it is slow, falls behind and drains the battery, so it isn’t recommended there (fine on a laptop).';
+ l[1].nextElementSibling.innerHTML='<b>Quick</b> (recommended on iPhone): Apple’s own speech recognition. Nothing to download, keeps up in real time, easy on the battery.'}catch(e){}}
 // the model "hears" these on silence, music or room noise (stock lines it saw a lot while learning): a sentence that is only one of them is dropped
 const ENHALL=/(^|[.!?]\s+)(?:(?:amen|hallelujah|thank you(?: (?:so much|very much|for watching))?|thanks for watching|please subscribe[^.!?]*|god bless(?: you)?|praise the lord|bye(?:[ -]bye)?|you|okay|oh|music)[\s,]*)+(?:[.!?…]+|$)/gi;
 const dropHall=t=>{let o;do{o=t;t=t.replace(ENHALL,'$1').replace(/(^|[.!?]\s+)(?:아멘|할렐루야)\s*(?:[.!?]+\s*|$)/g,'$1').trim()}while(t!==o);return t};
@@ -629,7 +634,7 @@ function a2Next(flush){
 }
 function ctxAt(t){let c=null;for(const x of S.ctxLog||[]){if(x.t>t)break;c=x}return c}
 function a2Text(t,meta){
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(unloop(t)).trim();
  if(!t||!S||S.end||!meta||loopy(t))return;
  // far too few words for that much speech: the model skipped most of it, so don't trust what's left
  if(meta.sec&&t.split(' ').length<meta.sec*(LANG==='ko'?.5:1.2))return;
@@ -773,7 +778,7 @@ function aiPeek(){
  AI.busy=true;AI.w.postMessage({type:'run',audio:a,peek:1,part:1},[a.buffer]);
 }
 function aiPeekText(t,off){ // off: a look at just the end of the piece, about this many words in
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(unloop(t)).trim();
  if(!t||!S||S.end||loopy(t))return;
  const win=off!=null,base=S.committed?S.committed.split(/\s+/).length:0,tw=S.tail&&!win?prep(S.tail).trim().split(' ').length:0;
  // the last couple of words may be cut off mid-reference ("John 3:1…"), so leave them for the full result
@@ -801,12 +806,16 @@ function aiNext(){
  AI.busy=true;AI.w.postMessage({type:'run',audio:a,part:1},[a.buffer]);
 }
 // the speech model sometimes gets stuck repeating ("verse 9, verse 9, verse 9…"): that piece can't be trusted at all
+function unloop(t){const w=t.split(/\s+/).filter(Boolean),k=x=>x.toLowerCase().replace(/[^a-z0-9\uac00-\ud7a3]/g,'');
+ for(let n=1;n<=8;n++){const need=n<=3?6:3;for(let i=0;i+n*need<=w.length;i++){let r=1;while(i+n*(r+1)<=w.length&&w.slice(i,i+n).map(k).join(' ')===w.slice(i+n*r,i+n*(r+1)).map(k).join(' '))r++;
+  if(r>=need)w.splice(i+n,n*(r-1))}}
+ return w.join(' ')}
 function loopy(t){const w=t.toLowerCase().replace(/[^a-z0-9\uac00-\ud7a3\s]/g,' ').split(/\s+/).filter(Boolean);
  // (a preacher may repeat a phrase 4 or 5 times for emphasis; 6+ in a row is the model looping)
  for(let n=1;n<=3;n++)for(let i=0;i+n*6<=w.length;i++){let k=1;while(i+n*(k+1)<=w.length&&w.slice(i,i+n).join(' ')===w.slice(i+n*k,i+n*(k+1)).join(' '))k++;if(k>=6)return true}
  return false}
 function aiText(t){
- t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(t).trim();if(loopy(t))return;
+ t=t.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g,' ').replace(KOHALL,' ').replace(/\s+/g,' ').trim();t=dropHall(unloop(t)).trim();if(loopy(t))return;
  if(!t||/^(thank you|thanks for watching|you|bye|okay)[.!]*$/i.test(t)||!S)return;
  S.sess=t;heard(true);commit();
  // a card from an early look that two full results didn't confirm was a misheard half-sentence: take it away
